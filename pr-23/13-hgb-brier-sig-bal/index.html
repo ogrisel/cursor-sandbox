@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>13-hgb-brier-sig-bal</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-13--does-brier_sig_bal-also-benefit-histogram-based-gradient-boosting-hgbdt">Iteration 13 — Does <code>brier_sig_bal</code> Also Benefit Histogram-Based Gradient Boosting (HGBDT)?</h1>
+<h2 id="motivation">Motivation</h2>
+<p><code>brier_sig_bal</code> ranked <strong>#1 overall</strong> across 16 real-world datasets for raw linear models (Iteration 10) and <strong>#1 overall</strong> across 8 real-world datasets for MLPs (Iteration 12). Iteration 08 already evaluated <code>brier_sig</code> with <code>class_weight</code> on clean/imbalanced HGBDT; here we test whether <code>brier_sig_bal</code> provides a broader advantage in HGBDT under:</p>
+<ul>
+<li><strong>Part A:</strong> Label-noise, PU false-negative, and MNAR regimes (<code>het_qda_5pct</code>, <code>label_flip_t3</code>, <code>pu_false_neg</code>, <code>mnar_tail_noise</code>, <code>messy_cocktail</code>),</li>
+<li><strong>Part B:</strong> 8 real-world OpenML datasets with a <strong>Hessian-matched L2 grid</strong> (<code>l2_regularization</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.1</mn><mo>,</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>20</mn><mo>,</mo><mn>50</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\in \{0.1, 1, 5, 20, 50\}</annotation></semantics></math>, because balancing <code>brier_sig</code> shifts <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mn>0</mn></msub><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">s_0 \to 0</annotation></semantics></math> and increases its Gauss-Newton Hessian <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">2 w_i[p(1-p)]^2</annotation></semantics></math> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>100</mn><mtext mathvariant="normal">–</mtext><mn>1000</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">100\text{--}1000\times</annotation></semantics></math>),</li>
+<li><strong>Part C:</strong> Late-tree label-noise memorization dynamics (<code>200</code> trees, <code>31</code> leaves, <code>L2 = 1.0</code>, no early stopping).</li>
+</ul>
+<p><img src="hgb_brier_sig_bal_summary.svg" alt="HGBDT brier_sig_bal summary" /></p>
+<hr />
+<h2 id="part-a-synthetic-label-noise--pu--mnar-regimes-6-seeds">Part A: Synthetic Label-Noise / PU / MNAR Regimes (6 Seeds)</h2>
+<table>
+<thead>
+<tr>
+<th>Capacity | Regime</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shallow <code>(4)</code> | <code>het_qda_5pct</code></td>
+<td style="text-align: right;"><code>89.44</code></td>
+<td style="text-align: right;"><code>88.88</code></td>
+<td style="text-align: right;"><strong><code>90.23</code></strong></td>
+<td style="text-align: right;"><code>89.08</code></td>
+</tr>
+<tr>
+<td>Shallow <code>(4)</code> | <code>label_flip_t3</code></td>
+<td style="text-align: right;"><code>69.67</code></td>
+<td style="text-align: right;"><code>69.93</code></td>
+<td style="text-align: right;"><strong><code>70.07</code></strong></td>
+<td style="text-align: right;"><code>69.96</code></td>
+</tr>
+<tr>
+<td>Shallow <code>(4)</code> | <code>pu_false_neg</code></td>
+<td style="text-align: right;"><code>75.81</code></td>
+<td style="text-align: right;"><strong><code>76.09</code></strong></td>
+<td style="text-align: right;"><code>74.91</code></td>
+<td style="text-align: right;"><code>76.02</code></td>
+</tr>
+<tr>
+<td>Shallow <code>(4)</code> | <code>mnar_tail_noise</code></td>
+<td style="text-align: right;"><code>71.99</code></td>
+<td style="text-align: right;"><code>72.22</code></td>
+<td style="text-align: right;"><code>71.67</code></td>
+<td style="text-align: right;"><strong><code>72.37</code></strong></td>
+</tr>
+<tr>
+<td>Shallow <code>(4)</code> | <code>messy_cocktail</code></td>
+<td style="text-align: right;"><code>98.08</code></td>
+<td style="text-align: right;"><code>97.96</code></td>
+<td style="text-align: right;"><code>97.59</code></td>
+<td style="text-align: right;"><strong><code>98.12</code></strong></td>
+</tr>
+<tr>
+<td><strong>Mean — Shallow <code>(4)</code></strong></td>
+<td style="text-align: right;"><code>81.00</code></td>
+<td style="text-align: right;"><code>81.02</code></td>
+<td style="text-align: right;"><code>80.89</code></td>
+<td style="text-align: right;"><strong><code>81.11</code></strong></td>
+</tr>
+<tr>
+<td>Deep <code>(31)</code> | <code>het_qda_5pct</code></td>
+<td style="text-align: right;"><code>88.60</code></td>
+<td style="text-align: right;"><strong><code>89.00</code></strong></td>
+<td style="text-align: right;"><code>88.49</code></td>
+<td style="text-align: right;"><code>87.56</code></td>
+</tr>
+<tr>
+<td>Deep <code>(31)</code> | <code>label_flip_t3</code></td>
+<td style="text-align: right;"><code>68.04</code></td>
+<td style="text-align: right;"><code>68.03</code></td>
+<td style="text-align: right;"><code>68.17</code></td>
+<td style="text-align: right;"><strong><code>68.36</code></strong></td>
+</tr>
+<tr>
+<td>Deep <code>(31)</code> | <code>pu_false_neg</code></td>
+<td style="text-align: right;"><strong><code>74.36</code></strong></td>
+<td style="text-align: right;"><code>73.82</code></td>
+<td style="text-align: right;"><code>74.14</code></td>
+<td style="text-align: right;"><code>73.78</code></td>
+</tr>
+<tr>
+<td>Deep <code>(31)</code> | <code>mnar_tail_noise</code></td>
+<td style="text-align: right;"><code>69.22</code></td>
+<td style="text-align: right;"><strong><code>70.05</code></strong></td>
+<td style="text-align: right;"><strong><code>70.05</code></strong></td>
+<td style="text-align: right;"><code>69.56</code></td>
+</tr>
+<tr>
+<td>Deep <code>(31)</code> | <code>messy_cocktail</code></td>
+<td style="text-align: right;"><code>97.57</code></td>
+<td style="text-align: right;"><code>97.85</code></td>
+<td style="text-align: right;"><code>97.88</code></td>
+<td style="text-align: right;"><strong><code>98.12</code></strong></td>
+</tr>
+<tr>
+<td><strong>Mean — Deep <code>(31)</code></strong></td>
+<td style="text-align: right;"><code>79.56</code></td>
+<td style="text-align: right;"><strong><code>79.75</code></strong></td>
+<td style="text-align: right;"><strong><code>79.75</code></strong></td>
+<td style="text-align: right;"><code>79.47</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-b-8-real-world-openml-datasets-5-fold-cv-hessian-matched-l2-in-01-1-5-20-50">Part B: 8 Real-World OpenML Datasets (5-Fold CV, Hessian-Matched L2 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.1</mn><mo>,</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>20</mn><mo>,</mo><mn>50</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\in \{0.1, 1, 5, 20, 50\}</annotation></semantics></math>)</h2>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Shallow <code>(4)</code> <code>logloss</code> / <code>brier_sig</code> / <code>brier_sig_bal</code></th>
+<th style="text-align: right;">Deep <code>(31)</code> <code>logloss</code></th>
+<th style="text-align: right;">Deep <code>(31)</code> <code>logloss_bal</code></th>
+<th style="text-align: right;">Deep <code>(31)</code> <code>brier_sig</code></th>
+<th style="text-align: right;">Deep <code>(31)</code> <code>brier_sig_bal</code> (med. L2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mammography</code> (2.3%)</td>
+<td><code>94.97</code> / <strong><code>95.05</code></strong> / <code>94.99</code></td>
+<td style="text-align: right;"><code>94.48</code></td>
+<td style="text-align: right;"><code>95.02</code></td>
+<td style="text-align: right;"><strong><code>95.21</code></strong></td>
+<td style="text-align: right;"><code>94.47</code> (<code>L2=20</code>)</td>
+</tr>
+<tr>
+<td><code>wilt</code> (5.4%)</td>
+<td><strong><code>99.19</code></strong> / <code>99.13</code> / <code>99.16</code></td>
+<td style="text-align: right;"><code>98.73</code></td>
+<td style="text-align: right;"><strong><code>98.99</code></strong></td>
+<td style="text-align: right;"><code>98.62</code></td>
+<td style="text-align: right;"><code>98.93</code> (<code>L2=5</code>)</td>
+</tr>
+<tr>
+<td><code>ozone_8hr</code> (6.3%)</td>
+<td><code>91.48</code> / <code>91.50</code> / <strong><code>91.86</code></strong></td>
+<td style="text-align: right;"><code>92.06</code></td>
+<td style="text-align: right;"><code>92.42</code></td>
+<td style="text-align: right;"><code>92.06</code></td>
+<td style="text-align: right;"><strong><code>92.57</code></strong> (<code>L2=1</code>)</td>
+</tr>
+<tr>
+<td><code>pc1</code> (6.9%)</td>
+<td><strong><code>84.44</code></strong> / <code>82.71</code> / <code>83.72</code></td>
+<td style="text-align: right;"><strong><code>84.21</code></strong></td>
+<td style="text-align: right;"><code>84.19</code></td>
+<td style="text-align: right;"><code>84.17</code></td>
+<td style="text-align: right;"><code>83.40</code> (<code>L2=5</code>)</td>
+</tr>
+<tr>
+<td><code>pc3</code> (10.2%)</td>
+<td><strong><code>83.03</code></strong> / <code>81.93</code> / <code>81.95</code></td>
+<td style="text-align: right;"><code>81.38</code></td>
+<td style="text-align: right;"><code>81.65</code></td>
+<td style="text-align: right;"><code>81.87</code></td>
+<td style="text-align: right;"><strong><code>81.99</code></strong> (<code>L2=1</code>)</td>
+</tr>
+<tr>
+<td><code>jm1</code> (19.3%)</td>
+<td><strong><code>73.23</code></strong> / <code>72.95</code> / <code>73.21</code></td>
+<td style="text-align: right;"><strong><code>74.45</code></strong></td>
+<td style="text-align: right;"><code>74.41</code></td>
+<td style="text-align: right;"><code>73.73</code></td>
+<td style="text-align: right;"><code>74.00</code> (<code>L2=50</code>)</td>
+</tr>
+<tr>
+<td><code>credit_g</code> (30.0%)</td>
+<td><code>77.86</code> / <strong><code>78.07</code></strong> / <code>77.54</code></td>
+<td style="text-align: right;"><code>77.88</code></td>
+<td style="text-align: right;"><strong><code>77.90</code></strong></td>
+<td style="text-align: right;"><code>76.86</code></td>
+<td style="text-align: right;"><code>76.96</code> (<code>L2=1</code>)</td>
+</tr>
+<tr>
+<td><code>spambase</code> (39.4%)</td>
+<td><code>98.53</code> / <strong><code>98.61</code></strong> / <code>98.59</code></td>
+<td style="text-align: right;"><strong><code>98.81</code></strong></td>
+<td style="text-align: right;"><code>98.78</code></td>
+<td style="text-align: right;"><code>98.74</code></td>
+<td style="text-align: right;"><code>98.73</code> (<code>L2=0.1</code>)</td>
+</tr>
+<tr>
+<td><strong>Mean (8 real datasets)</strong></td>
+<td><strong><code>87.84</code></strong> / <code>87.49</code> / <code>87.63</code></td>
+<td style="text-align: right;"><code>87.75</code></td>
+<td style="text-align: right;"><strong><code>87.92</code></strong> (<code>5W/2L</code>)</td>
+<td style="text-align: right;"><code>87.66</code></td>
+<td style="text-align: right;"><code>87.63</code> (<code>3W/4L</code> vs <code>logloss</code>, <code>5W/2L</code> vs <code>brier_sig</code>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-c-why-brier_sig_bal-helps-linear--mlp-models-much-more-than-hgbdt">Part C: Why <code>brier_sig_bal</code> Helps Linear &amp; MLP Models Much More Than HGBDT</h2>
+<p>Three structural differences explain why <code>brier_sig_bal</code> wins #1 in raw linear and MLP models yet only ties or slightly trails <code>logloss</code> / <code>logloss_bal</code> in HGBDT:</p>
+<ol type="1">
+<li><strong>Quantile histogram binning (<code>_BinMapper</code>) already neutralizes heavy-tailed feature leverage:</strong> A kurtosis-1004 outlier on <code>jm1</code> maps to bin <code>254</code> just like any upper-tail value, removing the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>x</mi><mi>i</mi></msub><msub><mi>g</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">x_i g_i</annotation></semantics></math> leverage explosion that hurts <code>logreg</code> and raw MLPs.</li>
+<li><strong>Newton leaf updates undo <code>brier_sig</code>'s bounded-gradient advantage on mislabeled leaves:</strong> For <code>brier_sig</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mi>i</mi></msub><mo>=</mo><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">g_i = 2 w_i (p_i - y_i) p_i(1-p_i)</annotation></semantics></math> and the Gauss-Newton Hessian is <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>h</mi><mi>i</mi></msub><mo>=</mo><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">h_i = 2 w_i [p_i(1-p_i)]^2</annotation></semantics></math>. In first-order SGD/AdamW (MLPs), the extra <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_i(1-p_i)</annotation></semantics></math> factor shrinks gradients on confident points. In HGBDT's second-order Newton step <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mtext mathvariant="normal">leaf</mtext></msub><mo>=</mo><mi>−</mi><mfrac><mrow><mo>∑</mo><msub><mi>g</mi><mi>i</mi></msub></mrow><mrow><mo>∑</mo><msub><mi>h</mi><mi>i</mi></msub><mo>+</mo><mi>λ</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">w_{\text{leaf}} = -\frac{\sum g_i}{\sum h_i + \lambda}</annotation></semantics></math>, dividing <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mi>i</mi></msub><annotation encoding="application/x-tex">g_i</annotation></semantics></math> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>i</mi></msub><annotation encoding="application/x-tex">h_i</annotation></semantics></math> cancels one <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_i(1-p_i)</annotation></semantics></math> factor and leaves <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>g</mi><mi>i</mi></msub><mi>/</mi><msub><mi>h</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mfrac><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow><mrow><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">|g_i / h_i| = \frac{|p_i - y_i|}{p_i(1-p_i)}</annotation></semantics></math>, which <strong>grows</strong> on confident mislabeled leaves unless <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math> is large!
+<ul>
+<li>Part C confirms this directly (200 trees, 31 leaves, <code>L2 = 1.0</code>, no early stopping):
+<ul>
+<li><code>label_flip_t3</code>: <code>logloss</code> drops <code>-1.22 pp</code> (<code>68.05%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>66.83%</code>), while <code>brier_sig</code> (<code>-1.61 pp</code>) and <code>brier_sig_bal</code> (<code>-1.64 pp</code>) actually memorize slightly <strong>more</strong>.</li>
+<li><code>pu_false_neg</code>: <code>logloss</code> drops <code>-1.00 pp</code>, while <code>brier_sig</code> (<code>-2.14 pp</code>) and <code>brier_sig_bal</code> (<code>-1.73 pp</code>) drop more.</li>
+</ul></li>
+</ul></li>
+<li><strong>Hessian-matched L2 rescues <code>logloss_bal</code> even more than <code>brier_sig_bal</code>:</strong> With <code>l2_regularization</code> tuned up to <code>50.0</code>, <code>brier_sig_bal</code> does beat unweighted <code>brier_sig</code> on 5/8 real datasets (<code>5W/2L</code>, choosing median <code>L2 = 20</code> on <code>mammography</code> and <code>L2 = 50</code> on <code>jm1</code>) and beats <code>logloss</code> on <code>pc3</code> (<code>+0.61 pp</code>), <code>ozone_8hr</code> (<code>+0.51 pp</code>), <code>wilt</code> (<code>+0.20 pp</code>), <code>messy_cocktail</code> (<code>+0.55 pp</code>), and <code>label_flip_t3</code> (<code>+0.32 pp</code>) — <strong>yet <code>logloss_bal</code> (<code>87.92%</code>, <code>5W/2L</code> vs <code>logloss</code>) edges both out on average</strong> without needing a custom non-standard Hessian!</li>
+</ol>
+<h2 id="bottom-line-for-hgbdt">Bottom Line for HGBDT</h2>
+<p><strong>No — unlike in raw linear models and MLPs, <code>brier_sig_bal</code> is NOT a general-purpose upgrade over <code>logloss</code> / <code>logloss_bal</code> for HGBDT.</strong> Because histogram binning already removes feature leverage and Newton leaf steps divide out <code>brier_sig</code>'s sigmoid damping, <code>brier_sig_bal</code> averages <code>-0.12</code> to <code>-0.22 pp</code> behind <code>logloss</code> across 8 real datasets (even with Hessian-matched L2 up to <code>50</code>). It only provides small situational gains for <strong>shallow trees under label noise</strong> (<code>+0.11 pp</code> synthetic mean, <code>+0.27 pp</code> over unweighted <code>brier_sig</code> in Iteration 08) and specific noisy/imbalanced datasets (<code>pc3</code>, <code>ozone_8hr</code>, <code>messy_cocktail</code>). For deep HGBDT on imbalanced tabular data, <strong>standard <code>logloss</code> or <code>logloss_bal</code> paired with tuned <code>l2_regularization</code> (<code>1–50</code>) is simpler and stronger</strong>.</p>
+
+</main>
+</body>
+</html>

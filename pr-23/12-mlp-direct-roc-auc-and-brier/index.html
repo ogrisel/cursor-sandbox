@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>12-mlp-direct-roc-auc-and-brier</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-12--direct-roc-auc-optimization-and-brier_sig_bal-for-tabular-mlp-classifiers">Iteration 12 — Direct ROC-AUC Optimization and <code>brier_sig_bal</code> for Tabular MLP Classifiers</h1>
+<h2 id="motivation">Motivation</h2>
+<p>This iteration tests whether the linear/kernel findings carry over to <strong>neural networks (tabular MLPs)</strong> trained with AdamW and exact backpropagation (<code>src/mlp_auc.py::CustomObjectiveMLPClassifier</code>, verified by 21 finite-difference gradient and nonlinear learning unit tests in <code>tests/test_mlp_auc.py</code>). We compare 8 objectives — <code>logloss</code>, <code>logloss_bal</code>, <code>brier_sig</code>, <strong><code>brier_sig_bal</code></strong>, exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> <code>pair_sq</code> (Ying et al. 2016 variance decomposition), <code>pair_sqhinge</code>, <code>smooth_auc</code>, and Blondel's <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math> <code>softrank_l2</code> (with adaptive <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1.0</mn><mo>,</mo><mn>2.5</mn><mspace width="0.167em"></mspace><mtext mathvariant="normal">std</mtext><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\varepsilon = \max(1.0, 2.5\,\text{std}(s))</annotation></semantics></math>) — with inner-validation-tuned <code>weight_decay</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><mn>3</mn><mo>×</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>3</mn></mrow></msup><mo>,</mo><mn>3</mn><mo>×</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>2</mn></mrow></msup><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\in \{10^{-4}, 3\times 10^{-3}, 3\times 10^{-2}\}</annotation></semantics></math> and ROC-AUC early stopping.</p>
+<hr />
+<h2 id="part-a-synthetic-regimes--capacity-constrained-16-vs-high-capacity-64-32-mlp">Part A: Synthetic Regimes — Capacity-Constrained <code>(16,)</code> vs. High-Capacity <code>(64, 32)</code> MLP</h2>
+<p><img src="mlp_synthetic_heatmaps.svg" alt="Synthetic MLP heatmaps" /></p>
+<table>
+<thead>
+<tr>
+<th>Capacity | Regime</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small <code>(16,)</code> | <code>well_spec_5pct</code></td>
+<td style="text-align: right;"><strong><code>77.29</code></strong></td>
+<td style="text-align: right;"><code>76.86</code></td>
+<td style="text-align: right;"><code>76.53</code></td>
+<td style="text-align: right;"><code>76.20</code></td>
+<td style="text-align: right;"><code>75.41</code></td>
+<td style="text-align: right;"><code>75.72</code></td>
+<td style="text-align: right;"><code>76.54</code></td>
+<td style="text-align: right;"><code>76.57</code></td>
+</tr>
+<tr>
+<td>Small <code>(16,)</code> | <code>het_qda_5pct</code></td>
+<td style="text-align: right;"><code>84.40</code></td>
+<td style="text-align: right;"><code>82.70</code></td>
+<td style="text-align: right;"><code>82.96</code></td>
+<td style="text-align: right;"><code>85.65</code></td>
+<td style="text-align: right;"><code>84.53</code></td>
+<td style="text-align: right;"><code>85.61</code></td>
+<td style="text-align: right;"><code>85.44</code></td>
+<td style="text-align: right;"><strong><code>86.11</code></strong></td>
+</tr>
+<tr>
+<td>Small <code>(16,)</code> | <code>label_flip_t3</code></td>
+<td style="text-align: right;"><code>71.51</code></td>
+<td style="text-align: right;"><code>71.55</code></td>
+<td style="text-align: right;"><strong><code>72.41</code></strong></td>
+<td style="text-align: right;"><strong><code>72.41</code></strong></td>
+<td style="text-align: right;"><code>70.48</code></td>
+<td style="text-align: right;"><code>70.73</code></td>
+<td style="text-align: right;"><code>72.31</code></td>
+<td style="text-align: right;"><code>71.85</code></td>
+</tr>
+<tr>
+<td>Small <code>(16,)</code> | <code>pu_false_neg</code></td>
+<td style="text-align: right;"><code>76.58</code></td>
+<td style="text-align: right;"><code>77.63</code></td>
+<td style="text-align: right;"><code>77.48</code></td>
+<td style="text-align: right;"><strong><code>78.69</code></strong></td>
+<td style="text-align: right;"><code>77.04</code></td>
+<td style="text-align: right;"><code>77.29</code></td>
+<td style="text-align: right;"><code>78.28</code></td>
+<td style="text-align: right;"><code>77.61</code></td>
+</tr>
+<tr>
+<td>Small <code>(16,)</code> | <code>mnar_tail_noise</code></td>
+<td style="text-align: right;"><code>72.51</code></td>
+<td style="text-align: right;"><code>72.70</code></td>
+<td style="text-align: right;"><code>73.08</code></td>
+<td style="text-align: right;"><strong><code>73.58</code></strong></td>
+<td style="text-align: right;"><code>71.85</code></td>
+<td style="text-align: right;"><code>72.09</code></td>
+<td style="text-align: right;"><code>71.46</code></td>
+<td style="text-align: right;"><code>71.40</code></td>
+</tr>
+<tr>
+<td>Small <code>(16,)</code> | <code>subpop_leverage</code></td>
+<td style="text-align: right;"><code>67.80</code></td>
+<td style="text-align: right;"><code>67.79</code></td>
+<td style="text-align: right;"><code>71.29</code></td>
+<td style="text-align: right;"><code>71.29</code></td>
+<td style="text-align: right;"><code>68.36</code></td>
+<td style="text-align: right;"><code>68.46</code></td>
+<td style="text-align: right;"><code>68.02</code></td>
+<td style="text-align: right;"><strong><code>72.72</code></strong></td>
+</tr>
+<tr>
+<td><strong>Mean — Small <code>(16,)</code></strong></td>
+<td style="text-align: right;"><code>75.02</code></td>
+<td style="text-align: right;"><code>74.87</code></td>
+<td style="text-align: right;"><code>75.63</code></td>
+<td style="text-align: right;"><strong><code>76.30</code></strong></td>
+<td style="text-align: right;"><code>74.61</code></td>
+<td style="text-align: right;"><code>74.98</code></td>
+<td style="text-align: right;"><code>75.34</code></td>
+<td style="text-align: right;"><code>76.04</code></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>well_spec_5pct</code></td>
+<td style="text-align: right;"><code>76.82</code></td>
+<td style="text-align: right;"><code>76.41</code></td>
+<td style="text-align: right;"><strong><code>76.97</code></strong></td>
+<td style="text-align: right;"><code>76.47</code></td>
+<td style="text-align: right;"><code>76.88</code></td>
+<td style="text-align: right;"><code>75.82</code></td>
+<td style="text-align: right;"><code>75.89</code></td>
+<td style="text-align: right;"><code>76.09</code></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>het_qda_5pct</code></td>
+<td style="text-align: right;"><strong><code>88.96</code></strong></td>
+<td style="text-align: right;"><code>87.40</code></td>
+<td style="text-align: right;"><code>87.90</code></td>
+<td style="text-align: right;"><code>87.70</code></td>
+<td style="text-align: right;"><code>85.69</code></td>
+<td style="text-align: right;"><code>86.29</code></td>
+<td style="text-align: right;"><code>88.49</code></td>
+<td style="text-align: right;"><code>88.11</code></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>label_flip_t3</code></td>
+<td style="text-align: right;"><code>71.21</code></td>
+<td style="text-align: right;"><code>71.09</code></td>
+<td style="text-align: right;"><code>71.80</code></td>
+<td style="text-align: right;"><code>71.76</code></td>
+<td style="text-align: right;"><code>70.50</code></td>
+<td style="text-align: right;"><code>70.40</code></td>
+<td style="text-align: right;"><code>72.04</code></td>
+<td style="text-align: right;"><strong><code>72.31</code></strong></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>pu_false_neg</code></td>
+<td style="text-align: right;"><code>77.44</code></td>
+<td style="text-align: right;"><code>77.45</code></td>
+<td style="text-align: right;"><code>77.72</code></td>
+<td style="text-align: right;"><code>78.00</code></td>
+<td style="text-align: right;"><code>76.50</code></td>
+<td style="text-align: right;"><code>76.55</code></td>
+<td style="text-align: right;"><code>78.61</code></td>
+<td style="text-align: right;"><strong><code>78.73</code></strong></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>mnar_tail_noise</code></td>
+<td style="text-align: right;"><code>72.10</code></td>
+<td style="text-align: right;"><code>72.16</code></td>
+<td style="text-align: right;"><code>72.01</code></td>
+<td style="text-align: right;"><code>72.47</code></td>
+<td style="text-align: right;"><code>71.59</code></td>
+<td style="text-align: right;"><code>71.66</code></td>
+<td style="text-align: right;"><strong><code>73.83</code></strong></td>
+<td style="text-align: right;"><code>73.63</code></td>
+</tr>
+<tr>
+<td>Deep <code>(64, 32)</code> | <code>subpop_leverage</code></td>
+<td style="text-align: right;"><code>92.31</code></td>
+<td style="text-align: right;"><code>92.31</code></td>
+<td style="text-align: right;"><code>92.20</code></td>
+<td style="text-align: right;"><code>92.20</code></td>
+<td style="text-align: right;"><code>92.11</code></td>
+<td style="text-align: right;"><code>92.24</code></td>
+<td style="text-align: right;"><strong><code>92.56</code></strong></td>
+<td style="text-align: right;"><code>92.38</code></td>
+</tr>
+<tr>
+<td><strong>Mean — Deep <code>(64, 32)</code></strong></td>
+<td style="text-align: right;"><code>79.81</code></td>
+<td style="text-align: right;"><code>79.47</code></td>
+<td style="text-align: right;"><code>79.76</code></td>
+<td style="text-align: right;"><code>79.77</code></td>
+<td style="text-align: right;"><code>78.88</code></td>
+<td style="text-align: right;"><code>78.83</code></td>
+<td style="text-align: right;"><strong><code>80.24</code></strong></td>
+<td style="text-align: right;"><code>80.21</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sharp capacity split:</strong></p>
+<ul>
+<li>When the MLP is <strong>capacity-constrained <code>(16,)</code></strong>, <strong><code>brier_sig_bal</code></strong> wins #1 overall (<code>76.30%</code>, <code>+1.28 pp</code> over <code>logloss</code>), closely followed by <strong><code>softrank_l2</code></strong> (<code>76.04%</code>, <code>+1.02 pp</code>), with large wins on <code>het_qda_5pct</code>, <code>pu_false_neg</code>, <code>mnar_tail_noise</code>, and <code>subpop_leverage</code>.</li>
+<li>When the MLP is <strong>high-capacity <code>(64, 32)</code></strong>, geometric misspecification vanishes (<code>logloss</code> wins <code>het_qda_5pct</code> at <code>88.96%</code>, and all methods tie around <code>92.3%</code> on <code>subpop_leverage</code>), <strong>but on all three label-noise regimes (<code>label_flip_t3</code>, <code>pu_false_neg</code>, <code>mnar_tail_noise</code>), bounded direct ROC-AUC (<code>smooth_auc</code> and <code>softrank_l2</code>) decisively beats BOTH <code>logloss</code> (<code>+1.10</code> to <code>+1.73 pp</code>) AND <code>brier_sig_bal</code> (<code>+0.55</code> to <code>+1.36 pp</code>)!</strong></li>
+</ul>
+<hr />
+<h2 id="part-b-8-diverse-real-world-openml-datasets-5-fold-cv-mlp-64-32">Part B: 8 Diverse Real-World OpenML Datasets (5-Fold CV, MLP <code>(64, 32)</code>)</h2>
+<p><img src="mlp_real_benchmarks.svg" alt="Real-world MLP benchmarks" /></p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><strong><code>brier_sig_bal</code></strong></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><strong><code>smooth_auc</code></strong></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mammography</code> (2.3%)</td>
+<td style="text-align: right;"><strong><code>95.44</code></strong></td>
+<td style="text-align: right;"><code>95.40</code></td>
+<td style="text-align: right;"><code>93.83</code></td>
+<td style="text-align: right;"><code>95.37</code></td>
+<td style="text-align: right;"><code>95.20</code></td>
+<td style="text-align: right;"><code>94.68</code></td>
+<td style="text-align: right;"><code>95.11</code></td>
+<td style="text-align: right;"><code>94.65</code></td>
+</tr>
+<tr>
+<td><code>wilt</code> (5.4%)</td>
+<td style="text-align: right;"><code>99.31</code></td>
+<td style="text-align: right;"><code>99.31</code></td>
+<td style="text-align: right;"><code>99.02</code></td>
+<td style="text-align: right;"><code>99.34</code></td>
+<td style="text-align: right;"><strong><code>99.48</code></strong></td>
+<td style="text-align: right;"><code>99.40</code></td>
+<td style="text-align: right;"><code>99.43</code></td>
+<td style="text-align: right;"><code>99.46</code></td>
+</tr>
+<tr>
+<td><code>pc1</code> (6.9%)</td>
+<td style="text-align: right;"><code>83.05</code></td>
+<td style="text-align: right;"><code>83.75</code></td>
+<td style="text-align: right;"><code>81.80</code></td>
+<td style="text-align: right;"><strong><code>85.08</code></strong></td>
+<td style="text-align: right;"><code>83.41</code></td>
+<td style="text-align: right;"><code>83.56</code></td>
+<td style="text-align: right;"><code>83.84</code></td>
+<td style="text-align: right;"><code>80.68</code></td>
+</tr>
+<tr>
+<td><code>pc3</code> (10.2%)</td>
+<td style="text-align: right;"><code>81.06</code></td>
+<td style="text-align: right;"><code>81.82</code></td>
+<td style="text-align: right;"><code>80.90</code></td>
+<td style="text-align: right;"><code>81.94</code></td>
+<td style="text-align: right;"><code>81.66</code></td>
+<td style="text-align: right;"><code>81.43</code></td>
+<td style="text-align: right;"><code>82.08</code></td>
+<td style="text-align: right;"><strong><code>82.93</code></strong></td>
+</tr>
+<tr>
+<td><code>jm1</code> (19.3%)</td>
+<td style="text-align: right;"><code>72.33</code></td>
+<td style="text-align: right;"><code>72.49</code></td>
+<td style="text-align: right;"><code>72.34</code></td>
+<td style="text-align: right;"><code>72.48</code></td>
+<td style="text-align: right;"><strong><code>72.54</code></strong></td>
+<td style="text-align: right;"><code>72.43</code></td>
+<td style="text-align: right;"><code>72.41</code></td>
+<td style="text-align: right;"><code>69.94</code></td>
+</tr>
+<tr>
+<td><code>phoneme</code> (29.3%)</td>
+<td style="text-align: right;"><strong><code>92.35</code></strong></td>
+<td style="text-align: right;"><code>92.26</code></td>
+<td style="text-align: right;"><code>92.27</code></td>
+<td style="text-align: right;"><code>92.24</code></td>
+<td style="text-align: right;"><code>92.07</code></td>
+<td style="text-align: right;"><code>92.24</code></td>
+<td style="text-align: right;"><code>91.92</code></td>
+<td style="text-align: right;"><code>89.90</code></td>
+</tr>
+<tr>
+<td><code>credit_g</code> (30.0%)</td>
+<td style="text-align: right;"><code>76.04</code></td>
+<td style="text-align: right;"><code>76.04</code></td>
+<td style="text-align: right;"><code>75.59</code></td>
+<td style="text-align: right;"><code>75.62</code></td>
+<td style="text-align: right;"><code>74.79</code></td>
+<td style="text-align: right;"><code>75.36</code></td>
+<td style="text-align: right;"><strong><code>76.79</code></strong></td>
+<td style="text-align: right;"><code>75.67</code></td>
+</tr>
+<tr>
+<td><code>spambase</code> (39.4%)</td>
+<td style="text-align: right;"><code>97.98</code></td>
+<td style="text-align: right;"><strong><code>97.99</code></strong></td>
+<td style="text-align: right;"><code>97.73</code></td>
+<td style="text-align: right;"><code>97.73</code></td>
+<td style="text-align: right;"><code>97.71</code></td>
+<td style="text-align: right;"><code>97.88</code></td>
+<td style="text-align: right;"><strong><code>97.99</code></strong></td>
+<td style="text-align: right;"><code>97.73</code></td>
+</tr>
+<tr>
+<td><strong>Mean (8 raw datasets)</strong></td>
+<td style="text-align: right;"><code>87.19</code></td>
+<td style="text-align: right;"><code>87.38</code></td>
+<td style="text-align: right;"><code>86.68</code></td>
+<td style="text-align: right;"><strong><code>87.48</code></strong> (<code>+0.28</code>)</td>
+<td style="text-align: right;"><code>87.11</code></td>
+<td style="text-align: right;"><code>87.12</code></td>
+<td style="text-align: right;"><code>87.45</code> (<code>+0.25</code>, 5W/2L)</td>
+<td style="text-align: right;"><code>86.37</code></td>
+</tr>
+<tr>
+<td><strong>Mean (4 heavy-tail + <code>PowerTrans.</code>)</strong></td>
+<td style="text-align: right;"><code>87.56</code></td>
+<td style="text-align: right;"><code>87.72</code></td>
+<td style="text-align: right;"><code>86.74</code></td>
+<td style="text-align: right;"><strong><code>87.78</code></strong> (<code>+0.22</code>)</td>
+<td style="text-align: right;"><code>87.51</code></td>
+<td style="text-align: right;"><code>87.36</code></td>
+<td style="text-align: right;"><code>87.72</code> (<code>+0.16</code>)</td>
+<td style="text-align: right;"><code>87.59</code></td>
+</tr>
+</tbody>
+</table>
+<p>Key real-world MLP findings:</p>
+<ul>
+<li><strong><code>brier_sig_bal</code> ranks #1 overall</strong> both on raw features (<code>87.48%</code>, <code>+2.03 pp</code> on <code>pc1</code>, <code>+0.88 pp</code> on <code>pc3</code>) and after <code>PowerTransformer</code> (<code>87.78%</code>, <code>+1.14 pp</code> on <code>pc3</code>).</li>
+<li><strong>Unweighted <code>brier_sig</code> suffers severe gradient vanishing on imbalanced MLPs</strong> (<code>86.68%</code>, <code>0W/7L</code> vs <code>logloss</code>, losing <code>-1.61 pp</code> on <code>mammography</code> and <code>-1.25 pp</code> on <code>pc1</code>), because <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mi>π</mi><mo>≈</mo><mn>0.023</mn></mrow><annotation encoding="application/x-tex">p(1-p) \approx \pi \approx 0.023</annotation></semantics></math> starves early layers of gradient. Balancing (<code>brier_sig_bal</code>, initialized at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mn>0</mn><mo>⟹</mo><mi>p</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">b=0 \implies p=0.5</annotation></semantics></math>) completely fixes it (<code>+1.54 pp</code> on <code>mammography</code>, <code>+3.28 pp</code> on <code>pc1</code>).</li>
+<li><strong><code>smooth_auc</code> is the strongest direct ROC-AUC objective for MLPs</strong> (<code>87.45%</code> raw, <code>5W/2L</code> vs <code>logloss</code>; <code>+1.53 pp</code> on <code>pc3 + PowerTransformer</code> to <code>84.56%</code>, <code>+0.75 pp</code> on <code>credit_g</code>, <code>+0.79 pp</code> on <code>pc1</code>).</li>
+<li><strong><code>softrank_l2</code> with adaptive <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mn>2.5</mn><mspace width="0.167em"></mspace><mtext mathvariant="normal">std</mtext><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\varepsilon = 2.5\,\text{std}(s)</annotation></semantics></math></strong> excels on noisy datasets (<code>pc3</code>: <code>82.93%</code>, <code>+1.87 pp</code>) but underfits clean nonlinear boundaries (<code>phoneme</code>: <code>89.90%</code> vs <code>92.35%</code>; <code>jm1</code>: <code>69.94%</code> vs <code>72.54%</code>) — <code>PowerTransformer</code> removes its raw-feature instability (<code>87.59%</code> vs <code>87.56%</code> <code>logloss</code>).</li>
+</ul>
+<hr />
+<h2 id="part-c-mlp-specific-mechanics--batch-sampling--label-noise-memorization">Part C: MLP-Specific Mechanics — Batch Sampling &amp; Label-Noise Memorization</h2>
+<p><img src="mlp_ablations.svg" alt="MLP batch sampling and memorization ablations" /></p>
+<ol type="1">
+<li><strong>Mini-batch sampling on <code>mammography</code> (<code>2.3%</code> pos, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>=</mo><mn>128</mn></mrow><annotation encoding="application/x-tex">B=128</annotation></semantics></math>):</strong>
+<ul>
+<li><strong>Balanced mini-batches</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mn>1</mn></msub><mo>=</mo><msub><mi>b</mi><mn>0</mn></msub><mo>=</mo><mn>64</mn></mrow><annotation encoding="application/x-tex">b_1 = b_0 = 64</annotation></semantics></math>) give an exact minimum-variance U-statistic for pairwise losses, lifting <code>pair_sqhinge</code> (<code>94.82%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>95.31%</code>, <code>+0.49 pp</code>), <code>pair_sq</code> (<code>94.92%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>95.27%</code>, <code>+0.35 pp</code>), and <code>brier_sig_bal</code> (<code>95.14%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>95.30%</code>).</li>
+<li><strong>Stratified mini-batches</strong> are best for unweighted <code>logloss</code> (<code>95.65%</code> vs <code>95.16%</code> random and <code>94.99%</code> balanced).</li>
+</ul></li>
+<li><strong>Label-noise memorization dynamics (<code>label_flip_t3</code>, 20% flips, 100 epochs, no early stopping, <code>WD=1e-4</code>):</strong>
+<ul>
+<li><code>logloss</code>: <code>71.30%</code> peak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>64.80%</code> at epoch 100 (<strong><code>-6.50 pp</code></strong> memorization collapse).</li>
+<li><code>brier_sig_bal</code>: <code>71.76%</code> peak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.58%</code> (<strong><code>-6.19 pp</code></strong> — a 64-32 MLP can still memorize mislabeled points under univariate bounded Brier once given 100 epochs!).</li>
+<li><strong><code>smooth_auc</code></strong>: <code>71.98%</code> peak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>68.98%</code> (cuts memorization drop in half to <strong><code>-3.00 pp</code></strong>).</li>
+<li><strong>Blondel <code>softrank_l2</code></strong>: rises monotonically to <strong><code>73.01%</code> with <code>0.00 pp</code> memorization drop</strong>! Because PAV averages overlapping rank blocks globally across the batch, it prevents the MLP from carving isolated high-confidence spikes around individual mislabeled examples.</li>
+</ul></li>
+</ol>
+<h2 id="bottom-line-for-mlps">Bottom Line for MLPs</h2>
+<ol type="1">
+<li><strong>Never use unweighted <code>brier_sig</code> for imbalanced MLPs</strong> (gradient vanishing); <strong>use <code>brier_sig_bal</code></strong> (with <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>b</mi><mn>0</mn></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">b_0=0</annotation></semantics></math> and balanced/stratified mini-batches), which ranks <strong>#1 overall on real tabular datasets</strong> (<code>87.48%</code> raw, <code>87.78%</code> with <code>PowerTransformer</code>) at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> cost.</li>
+<li><strong>Use <code>smooth_auc</code> (with balanced mini-batches)</strong> as the best all-around direct ROC-AUC loss for MLPs (<code>87.45%</code> raw, <code>5W/2L</code> vs <code>logloss</code>, <code>+1.53 pp</code> on <code>pc3 + PowerTransformer</code>), and <strong>Blondel <code>softrank_l2</code></strong> specifically when <strong>severe label noise / PU false negatives / MNAR flips</strong> threaten neural network memorization (<code>+1.1</code> to <code>+1.7 pp</code> over <code>logloss</code>, zero late-epoch memorization collapse).</li>
+</ol>
+
+</main>
+</body>
+</html>

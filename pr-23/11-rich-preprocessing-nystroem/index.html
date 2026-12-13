@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>11-rich-preprocessing-nystroem</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-11--explaining-iteration-10--testing-richer-preprocessing-nystroem-power--nystroem-spline--nystroem">Iteration 11 — Explaining Iteration 10 &amp; Testing Richer Preprocessing (<code>Nystroem</code>, <code>Power + Nystroem</code>, <code>Spline + Nystroem</code>)</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iteration 10 found three settings where direct linear ROC-AUC beat every strictly proper rule after full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning (extreme heavy tails on raw features like <code>jm1</code>; severe imbalance + residual covariance asymmetry on <code>mammography + SplineTransformer</code>; and raw-space linear signals under PU / MNAR label noise). Here we answer two follow-up questions:</p>
+<ol type="1">
+<li><strong>Why did those exact results happen?</strong> We measure knot density, tail saturation, and class-conditional covariance dispersion <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>tr</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mrow><mi>tr</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{tr}(\Sigma_1)/\operatorname{tr}(\Sigma_0)</annotation></semantics></math> across feature spaces.</li>
+<li><strong>How much still holds with richer nonlinear preprocessing?</strong> We test 6 pipelines — <code>raw</code>, <code>PowerTransformer</code>, <code>SplineTransformer(knots="quantile")</code>, tuned <code>Nystroem(kernel="rbf")</code>, <code>PowerTransformer + Nystroem</code>, and <code>SplineTransformer(quantile) + Nystroem</code> — jointly tuning RBF bandwidth <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.15</mn><mo>,</mo><mn>0.5</mn><mo>,</mo><mn>2.0</mn><mo stretchy="false" form="postfix">}</mo><mi>/</mi><mi>d</mi></mrow><annotation encoding="application/x-tex">\gamma \in \{0.15, 0.5, 2.0\}/d</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> by inner CV across 6 linear heads (<code>logreg</code>, <code>logreg_bal</code>, <code>brier_sig_bal</code>, <code>pair_sq</code>, <code>pair_sqhinge</code>, <code>softrank_l2</code>) plus a tuned <code>HistGradientBoostingClassifier</code> (<code>HGBDT</code>) reference.</li>
+</ol>
+<hr />
+<h2 id="part-1-why-iteration-10-behaved-the-way-it-did">Part 1: Why Iteration 10 Behaved the Way It Did</h2>
+<ol type="1">
+<li><strong>Why <code>brier_sig_bal</code> absorbed 70–100% of direct ROC-AUC's advantage over <code>logreg</code>:</strong>
+<ul>
+<li>Unweighted <code>logreg</code> fails under two distinct mechanisms: (a) <strong>class imbalance + heteroscedasticity</strong> (where the unweighted logistic gradient is dominated by the majority covariance <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\Sigma_0</annotation></semantics></math>), and (b) <strong>unbounded linear-in-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math> gradient pull</strong> under heavy tails, high-leverage outliers, or PU false-negative ceilings (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>p</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>≤</mo><mn>1</mn><mo>−</mo><msub><mi>ρ</mi><mn>1</mn></msub><mo>&lt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\tilde{p}(x) \le 1-\rho_1 &lt; 1</annotation></semantics></math>, where <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mi>s</mi></mrow><annotation encoding="application/x-tex">-\log(1 - \sigma(s)) \approx s</annotation></semantics></math> grows linearly as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo>→</mo><mi>+</mi><mi>∞</mi></mrow><annotation encoding="application/x-tex">s \to +\infty</annotation></semantics></math>).</li>
+<li><code>brier_sig_bal</code> fixes <strong>both</strong> mechanisms simultaneously at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> cost: inverse-frequency weights remove the imbalance bias, and the squared sigmoid loss <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>y</mi><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">(\sigma(s) - y)^2 \in [0, 1]</annotation></semantics></math> has gradient <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">2(\sigma(s)-y)\sigma(s)(1-\sigma(s)) \to 0</annotation></semantics></math> as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>s</mi><mo stretchy="false" form="prefix">|</mo><mo>→</mo><mi>∞</mi></mrow><annotation encoding="application/x-tex">|s| \to \infty</annotation></semantics></math>, making it bounded and outlier-resistant with lower variance than pairwise/rank losses.</li>
+</ul></li>
+<li><strong>Why <code>softrank_l2</code> beat <code>brier_sig_bal</code> on raw <code>jm1</code> (<code>kurt=1004</code>), and why <code>PowerTransformer</code> / quantile splines erased it:</strong>
+<ul>
+<li>On raw <code>jm1</code>, <code>brier_sig_bal</code> applies one fixed sigmoid transition around <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>w</mi><mi>⊤</mi></msup><mi>x</mi><mo>+</mo><mi>b</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">w^\top x + b = 0</annotation></semantics></math>; when raw code-complexity counts span 3+ orders of magnitude, a small set of extreme points sits far in the tail while 99% of points are compressed near <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. Blondel's <code>softrank_l2</code> compares <strong>order statistics across the full score spectrum</strong> while PAV singleton blocks give exact zero gradient to extreme outliers.</li>
+<li>In Iteration 10, <code>SplineTransformer</code> used default <code>knots="uniform"</code>: diagnostic measurement shows <strong><code>99.2%</code> of all <code>jm1</code> observations fall inside the leftmost 25% of the uniform feature range</strong>, leaving 3 of 4 interior knots in empty outlier space. Switching to <strong><code>PowerTransformer</code></strong> (<code>72.75%</code>) or <strong><code>SplineTransformer(knots="quantile")</code></strong> (<code>72.64%</code>) Gaussianizes or spreads the knots across the actual density and immediately closes the raw-feature gap.</li>
+</ul></li>
+<li><strong>Why <code>pair_sq</code> beat every proper rule on <code>mammography + Spline</code> — and why <code>Nystroem</code> flips it:</strong>
+<ul>
+<li>Diagnostic covariance measurements on <code>mammography</code> (<code>2.3%</code> pos):
+<ul>
+<li><code>raw</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">d=6</annotation></semantics></math>): <code>cov_contrast = 0.856</code>, <strong><code>tr(Σ1)/tr(Σ0) = 3.10</code></strong> (positives have <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>3.1</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">3.1\times</annotation></semantics></math> the dispersion of negatives).</li>
+<li><code>spline_q</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>26</mn></mrow><annotation encoding="application/x-tex">d=26</annotation></semantics></math>): <code>cov_contrast = 0.911</code>, <strong><code>tr(Σ1)/tr(Σ0) = 2.76</code></strong> — additive 1D splines cannot model multi-feature interactions, so massive class-covariance asymmetry persists in spline space, favoring <code>pair_sq</code>'s exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Sigma_1 + \Sigma_0)^{-1}(\mu_1 - \mu_0)</annotation></semantics></math> objective.</li>
+<li><code>nystroem</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>150</mn></mrow><annotation encoding="application/x-tex">d=150</annotation></semantics></math>): <code>tr(Σ1)/tr(Σ0)</code> drops from <code>3.10</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>1.22</code></strong>.</li>
+<li><code>spline_nystroem</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>150</mn></mrow><annotation encoding="application/x-tex">d=150</annotation></semantics></math>): <code>tr(Σ1)/tr(Σ0)</code> drops to <strong><code>1.12</code></strong>.</li>
+</ul></li>
+<li>Once the RBF kernel maps <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math> into a bounded Hilbert space (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><mi>ϕ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">∥</mo><mo>≈</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\|\phi(x)\| \approx 1</annotation></semantics></math>) capable of expressing multi-feature interactions, the linear-in-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϕ</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\phi(x)</annotation></semantics></math> log-odds model becomes <strong>well-specified</strong> and class variances equalize — allowing <strong>unweighted <code>logreg</code></strong> to reclaim Cramér-Rao MLE efficiency.</li>
+</ul></li>
+<li><strong>Why <code>PowerTransformer</code> and <code>SplineTransformer</code> <em>hurt</em> on <code>pu_false_neg</code> and <code>mnar_tail_noise</code>:</strong>
+<ul>
+<li>In those regimes, the true ranking function <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mi>w</mi><mo>*</mo><mi>⊤</mi></msubsup><mi>x</mi></mrow><annotation encoding="application/x-tex">w_*^\top x</annotation></semantics></math> is already <strong>strictly linear in raw <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></strong>; the misspecification lies in the <strong>noisy label ceiling</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>p</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>ρ</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msubsup><mi>w</mi><mo>*</mo><mi>⊤</mi></msubsup><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\tilde{p}(x) = (1 - \rho_1)\sigma(w_*^\top x)</annotation></semantics></math> or MNAR tail flips, not in covariate geometry. Nonlinear feature expansions distort the true linear signal and give the classifier extra degrees of freedom to overfit label noise.</li>
+</ul></li>
+</ol>
+<hr />
+<h2 id="part-2-rich-preprocessing-results-on-6-standout-real-world-datasets">Part 2: Rich Preprocessing Results on 6 Standout Real-World Datasets</h2>
+<p><img src="real_rich_preprocessing.svg" alt="Real-world rich preprocessing comparison" /></p>
+<h3 id="mean-5-fold-test-roc-auc--across-all-6-real-datasets-mammography-pc3-jm1-pc1-spambase-phoneme">Mean 5-Fold Test ROC-AUC (%) Across All 6 Real Datasets (<code>mammography</code>, <code>pc3</code>, <code>jm1</code>, <code>pc1</code>, <code>spambase</code>, <code>phoneme</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Preprocessing Pipeline</th>
+<th><code>logreg</code></th>
+<th><code>logreg_bal</code></th>
+<th><code>brier_sig_bal</code></th>
+<th><code>pair_sq</code></th>
+<th><code>pair_sqhinge</code></th>
+<th><code>softrank_l2</code></th>
+<th>Winner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>raw</code></td>
+<td><code>84.05</code></td>
+<td><code>84.30</code></td>
+<td><code>84.75</code></td>
+<td><code>84.03</code></td>
+<td><code>84.28</code></td>
+<td><strong><code>85.07</code></strong></td>
+<td>Direct AUC (<code>+1.02</code> vs <code>logreg</code>)</td>
+</tr>
+<tr>
+<td><code>PowerTransformer</code></td>
+<td><code>84.35</code></td>
+<td><strong><code>84.61</code></strong></td>
+<td><code>84.49</code></td>
+<td><code>84.58</code></td>
+<td><code>84.47</code></td>
+<td><code>84.59</code></td>
+<td>Tie (<code>logreg_bal</code> / <code>softrank_l2</code>)</td>
+</tr>
+<tr>
+<td><code>SplineTransformer(quantile)</code></td>
+<td><code>86.11</code></td>
+<td><code>86.32</code></td>
+<td><strong><code>86.39</code></strong></td>
+<td><code>86.09</code></td>
+<td><code>86.17</code></td>
+<td><code>86.29</code></td>
+<td>Proper (<code>brier_sig_bal</code>)</td>
+</tr>
+<tr>
+<td><code>Nystroem(rbf)</code> (tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>)</td>
+<td><code>87.08</code></td>
+<td><strong><code>87.11</code></strong></td>
+<td><code>87.00</code></td>
+<td><code>86.99</code></td>
+<td><code>87.08</code></td>
+<td><code>86.43</code></td>
+<td>Proper (<code>logreg_bal</code>)</td>
+</tr>
+<tr>
+<td><strong><code>Power + Nystroem</code></strong> (tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>)</td>
+<td><strong><code>88.01</code></strong></td>
+<td><code>87.68</code></td>
+<td><code>87.80</code></td>
+<td><code>87.69</code></td>
+<td><code>87.73</code></td>
+<td><code>87.65</code></td>
+<td><strong>Unweighted <code>logreg</code> (#1 overall!)</strong></td>
+</tr>
+<tr>
+<td><code>Spline(q) + Nystroem</code> (tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>)</td>
+<td><code>87.58</code></td>
+<td><strong><code>87.86</code></strong></td>
+<td><code>87.71</code></td>
+<td><code>87.66</code></td>
+<td><code>87.63</code></td>
+<td><code>87.11</code></td>
+<td>Proper (<code>logreg_bal</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="per-dataset-best-kernel-pipeline-vs-hgbdt">Per-Dataset Best Kernel Pipeline vs. <code>HGBDT</code></h3>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th><code>HGBDT</code> ref.</th>
+<th>Best Proper (<code>Power+Nys</code> / <code>Spl+Nys</code>)</th>
+<th>Best Direct AUC (<code>Power+Nys</code> / <code>Spl+Nys</code>)</th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> Direct vs Proper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>mammography</code></strong> (2.3%)</td>
+<td><code>95.21</code></td>
+<td><strong><code>logreg</code> + <code>Power+Nys</code>: <code>96.08</code></strong></td>
+<td><code>pair_sq</code> + <code>Spl+Nys</code>: <code>95.92</code></td>
+<td><code>-0.16</code> (proper beats HGBDT by <code>+0.87 pp</code>!)</td>
+</tr>
+<tr>
+<td><strong><code>pc3</code></strong> (10.2%)</td>
+<td><code>83.83</code></td>
+<td><strong><code>logreg</code> + <code>Power+Nys</code>: <code>84.05</code></strong></td>
+<td><code>pair_sq</code> + <code>Spl+Nys</code>: <code>82.98</code></td>
+<td><strong><code>-1.07</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>jm1</code></strong> (19.3%)</td>
+<td><code>73.84</code></td>
+<td><code>logreg_bal</code> + <code>Spl+Nys</code>: <code>73.35</code></td>
+<td><code>pair_sq</code> + <code>Spl+Nys</code>: <code>73.38</code></td>
+<td><code>+0.03</code> (virtual tie)</td>
+</tr>
+<tr>
+<td><strong><code>pc1</code></strong> (6.9%)</td>
+<td><code>82.47</code></td>
+<td><strong><code>logreg_bal</code> + <code>Spl+Nys</code>: <code>84.66</code></strong></td>
+<td><code>softrank_l2</code> + <code>Power+Nys</code>: <code>84.61</code></td>
+<td><code>-0.05</code> (both beat HGBDT by <code>+2.1 pp</code>!)</td>
+</tr>
+<tr>
+<td><strong><code>spambase</code></strong> (39.4%)</td>
+<td><code>98.65</code></td>
+<td><strong><code>logreg_bal</code> + <code>Power+Nys</code>: <code>98.33</code></strong></td>
+<td><code>pair_sqhinge</code> + <code>Power+Nys</code>: <code>98.27</code></td>
+<td><code>-0.06</code></td>
+</tr>
+<tr>
+<td><strong><code>phoneme</code></strong> (29.3%)</td>
+<td><code>95.21</code></td>
+<td><code>logreg</code> + <code>Spl+Nys</code>: <code>92.86</code></td>
+<td><code>pair_sqhinge</code> + <code>Spl+Nys</code>: <code>92.87</code></td>
+<td><code>+0.01</code> (virtual tie)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Headline conclusion on real data:</strong> Adding tuned <strong><code>PowerTransformer + Nystroem(rbf)</code></strong> or <strong><code>SplineTransformer(quantile) + Nystroem(rbf)</code></strong> lifts mean ROC-AUC across these 6 datasets by <strong><code>+3.0</code> to <code>+4.0 pp</code></strong> (even beating <code>HGBDT</code> on <code>mammography</code>, <code>pc3</code>, and <code>pc1</code>!) — and <strong>completely eliminates the advantage of direct ROC-AUC over strictly proper scoring rules!</strong> In fact, <strong><code>Power + Nystroem</code> + unweighted <code>logreg</code> (<code>88.01%</code>)</strong> wins #1 overall, and <code>softrank_l2</code> drops to last place (<code>87.11%</code>) in the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>150</mn></mrow><annotation encoding="application/x-tex">d=150</annotation></semantics></math> <code>Spline + Nystroem</code> feature space due to higher finite-sample variance in 150 dimensions.</p>
+<hr />
+<h2 id="part-3-synthetic-regimes--geometric-vs-label-noise-misspecification">Part 3: Synthetic Regimes — Geometric vs. Label-Noise Misspecification</h2>
+<p><img src="synth_rich_preprocessing.svg" alt="Synthetic rich preprocessing comparison" /></p>
+<table>
+<thead>
+<tr>
+<th>Synthetic Regime</th>
+<th>Misspecification Type</th>
+<th>Best Raw Pipeline</th>
+<th>Best Rich Pipeline (<code>Spline</code> / <code>Nystroem</code> / <code>Spl+Nys</code>)</th>
+<th><code>HGBDT</code></th>
+<th>What Wins?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>het_qda_5pct</code></td>
+<td>Geometric (quadratic)</td>
+<td><code>logreg_bal</code> (<code>80.33</code>) / <code>pair_sqhinge</code> (<code>80.20</code>)</td>
+<td><strong><code>logreg</code> + <code>Spline(q)</code>: <code>93.50</code></strong> (<code>Spl+Nys</code>: <code>92.52</code>)</td>
+<td><code>87.19</code></td>
+<td>Rich FE + unweighted <code>logreg</code> (<code>+13.2 pp</code>!)</td>
+</tr>
+<tr>
+<td><code>subpop_leverage</code></td>
+<td>Geometric (minority cluster)</td>
+<td><code>brier_sig_bal</code> (<code>67.54</code>)</td>
+<td><strong><code>logreg</code> + <code>Power+Nys</code>: <code>91.79</code></strong></td>
+<td><code>91.32</code></td>
+<td>Rich FE + unweighted <code>logreg</code> (<code>+24.3 pp</code>!)</td>
+</tr>
+<tr>
+<td><code>messy_cocktail</code></td>
+<td>Mixed (3%, skew, het, 25% FN)</td>
+<td><code>softrank_l2</code> (<code>86.99</code>)</td>
+<td><strong><code>logreg</code> + <code>Spl+Nys</code>: <code>98.66</code></strong></td>
+<td><code>98.07</code></td>
+<td>Rich FE + unweighted <code>logreg</code> (<code>+11.7 pp</code>!)</td>
+</tr>
+<tr>
+<td><strong><code>pu_false_neg</code></strong></td>
+<td><strong>Pure label ceiling (linear <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</strong></td>
+<td><strong><code>brier_sig_bal</code> (<code>80.67</code>) / <code>softrank_l2</code> (<code>80.39</code>)</strong></td>
+<td><code>brier_sig_bal</code> + <code>Nystroem</code> (<code>79.38</code>); <code>Spl+Nys</code> (<code>76.35</code>)</td>
+<td><code>74.01</code></td>
+<td><strong>Raw bounded loss beats all rich FE &amp; HGBDT (<code>+4.3</code> to <code>+6.7 pp</code>)!</strong></td>
+</tr>
+<tr>
+<td><strong><code>mnar_tail_noise</code></strong></td>
+<td><strong>Pure MNAR label flips (linear <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</strong></td>
+<td><strong><code>brier_sig_bal</code> (<code>75.94</code>) / <code>softrank_l2</code> (<code>75.56</code>)</strong></td>
+<td><code>logreg_bal</code> + <code>Nystroem</code> (<code>74.93</code>); <code>Spl+Nys</code> (<code>72.04</code>)</td>
+<td><code>70.19</code></td>
+<td><strong>Raw bounded loss beats all rich FE &amp; HGBDT (<code>+3.9</code> to <code>+5.8 pp</code>)!</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="bottom-line">Bottom Line</h2>
+<p><strong>With tuned rich preprocessing (<code>PowerTransformer + Nystroem</code> or <code>SplineTransformer(quantile) + Nystroem</code>), almost all geometric and heavy-tail advantages of direct ROC-AUC vanish — and unweighted <code>logreg</code> becomes the #1 head (<code>88.01%</code> mean across the 6 standout datasets, beating HGBDT on 3 of 6)!</strong> Direct ROC-AUC (and bounded <code>brier_sig_bal</code>) remains genuinely advantageous only when:</p>
+<ol type="1">
+<li><strong>The model must stay linear on raw features</strong> (interpretability / regulatory constraints / extreme scale), or</li>
+<li><strong>The true ranking function is already simple/linear while the misspecification is purely in the labels</strong> (PU false negatives, MNAR tail flips), where rich nonlinear preprocessing and HGBDT both overfit the noisy labels.</li>
+</ol>
+
+</main>
+</body>
+</html>
