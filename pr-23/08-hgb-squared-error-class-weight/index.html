@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>08-hgb-squared-error-class-weight</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-08--influence-of-class_weight-on-binary-hgbdt-trained-with-squared-error-identity-link-vs-logit-link">Iteration 08 — Influence of <code>class_weight</code> on Binary HGBDT Trained with Squared Error (Identity Link vs. Logit Link)</h1>
+<h2 id="motivation--mathematical-mechanism">Motivation &amp; Mathematical Mechanism</h2>
+<p>When training a binary Histogram-Based Gradient Boosting classifier with <strong>squared error</strong> (Brier score), the choice of <strong>link function</strong> fundamentally changes how <code>class_weight</code> interacts with <code>TreeGrower</code>'s split gain <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mfrac><msubsup><mi>G</mi><mi>L</mi><mn>2</mn></msubsup><mrow><msub><mi>H</mi><mi>L</mi></msub><mo>+</mo><mi>λ</mi></mrow></mfrac><annotation encoding="application/x-tex">\frac{G_L^2}{H_L + \lambda}</annotation></semantics></math>:</p>
+<table>
+<thead>
+<tr>
+<th>Objective</th>
+<th>Loss <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>,</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L(s_i, y_i)</annotation></semantics></math></th>
+<th>Gradient <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mi>i</mi></msub><annotation encoding="application/x-tex">g_i</annotation></semantics></math></th>
+<th>Diagonal Hessian <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>i</mi></msub><annotation encoding="application/x-tex">h_i</annotation></semantics></math></th>
+<th>Initial score <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>s</mi><mn>0</mn></msub><annotation encoding="application/x-tex">s_0</annotation></semantics></math></th>
+<th>Effect of <code>class_weight="balanced"</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\gamma=1</annotation></semantics></math>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logloss</code> (logit)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mi>y</mi><mi>i</mi></msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><msub><mi>p</mi><mi>i</mi></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">-w_i[y_i\log p_i + (1-y_i)\log(1-p_i)]</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w_i(p_i - y_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w_i p_i(1-p_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><msub><mi>π</mi><mi>w</mi></msub><mrow><mn>1</mn><mo>−</mo><msub><mi>π</mi><mi>w</mi></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">\log\frac{\pi_w}{1-\pi_w}</annotation></semantics></math></td>
+<td>Shifts <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mn>0</mn></msub><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">s_0 \to 0</annotation></semantics></math>; increases <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>i</mi></msub><annotation encoding="application/x-tex">h_i</annotation></semantics></math> from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≈</mo><mi>π</mi></mrow><annotation encoding="application/x-tex">\approx\pi</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.25</mn><msub><mi>w</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">0.25 w_i</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>brier_id</code> (identity)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\frac{1}{2} w_i (s_i - y_i)^2</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w_i(s_i - y_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>w</mi><mi>i</mi></msub><annotation encoding="application/x-tex">w_i</annotation></semantics></math> (constant!)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>π</mi><mi>w</mi></msub><annotation encoding="application/x-tex">\pi_w</annotation></semantics></math></td>
+<td>Stretches Bayes target <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>s</mi><mo>*</mo></msup><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mrow><mi>r</mi><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><mi>r</mi><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">s^*(x)=\frac{r p(x)}{r p(x)+1-p(x)}</annotation></semantics></math> from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mi>π</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[0,\pi]</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>0.5</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[0,0.5]</annotation></semantics></math>; no tail saturation</td>
+</tr>
+<tr>
+<td><code>brier_sig</code> (logit)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">w_i (\sigma(s_i) - y_i)^2</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">2 w_i(p_i - y_i)p_i(1-p_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">2 w_i[p_i(1-p_i)]^2</annotation></semantics></math> (Gauss-Newton)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><msub><mi>π</mi><mi>w</mi></msub><mrow><mn>1</mn><mo>−</mo><msub><mi>π</mi><mi>w</mi></msub></mrow></mfrac></mrow><annotation encoding="application/x-tex">\log\frac{\pi_w}{1-\pi_w}</annotation></semantics></math></td>
+<td>Shifts <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mn>0</mn></msub><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">s_0 \to 0</annotation></semantics></math>; <strong>rescues <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>i</mi></msub><annotation encoding="application/x-tex">h_i</annotation></semantics></math> from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>3</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\sim 10^{-3}</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.125</mn><msub><mi>w</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">0.125 w_i</annotation></semantics></math></strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>100</mn><mo>×</mo><mtext mathvariant="normal">–</mtext><mn>1000</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">\sim 100\times\text{--}1000\times</annotation></semantics></math> larger!) while staying bounded</td>
+</tr>
+</tbody>
+</table>
+<p>All three objectives are evaluated using the exact same scikit-learn <code>_BinMapper</code> + <code>TreeGrower</code> engine (<code>src/hgb_auc.py::CustomObjectiveHGBClassifier</code>), tuning <code>(l2_regularization, n_trees)</code> on an internal 20% stratified validation split for ROC-AUC.</p>
+<hr />
+<h2 id="part-a-synthetic-regimes--continuous-gamma-sweep-5-seeds">Part A: Synthetic Regimes × Continuous <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math> Sweep (5 Seeds)</h2>
+<p><img src="hgb_se_synthetic_curves.svg" alt="Synthetic HGBDT squared-error class_weight curves" /></p>
+<table>
+<thead>
+<tr>
+<th>Capacity | Regime</th>
+<th style="text-align: right;"><code>logloss</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>brier_id</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>brier_sig</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shallow (4) | <code>well_spec_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=5\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">77.73 → 77.19 (-0.54)</td>
+<td style="text-align: right;">75.41 → 76.69 (<strong>+1.27</strong>)</td>
+<td style="text-align: right;">76.81 → 76.46 (-0.36)</td>
+</tr>
+<tr>
+<td>Shallow (4) | <code>het_qda_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=5\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">89.34 → 88.51 (-0.82)</td>
+<td style="text-align: right;">88.35 → 90.16 (<strong>+1.81</strong>)</td>
+<td style="text-align: right;">87.82 → 89.11 (<strong>+1.29</strong>)</td>
+</tr>
+<tr>
+<td>Shallow (4) | <code>quad_imbal_pi02</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=2\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">98.31 → 98.19 (-0.12)</td>
+<td style="text-align: right;">97.92 → 98.41 (<strong>+0.48</strong>)</td>
+<td style="text-align: right;">98.56 → 98.24 (-0.31)</td>
+</tr>
+<tr>
+<td>Shallow (4) | <code>label_flip_t3_imbal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>10</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=10\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">68.08 → 67.93 (-0.16)</td>
+<td style="text-align: right;">67.78 → 67.79 (+0.01)</td>
+<td style="text-align: right;">68.32 → 68.17 (-0.15)</td>
+</tr>
+<tr>
+<td>Deep (31) | <code>well_spec_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=5\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">75.49 → 74.56 (-0.93)</td>
+<td style="text-align: right;">71.48 → 70.55 (-0.93)</td>
+<td style="text-align: right;">72.94 → 73.44 (<strong>+0.50</strong>)</td>
+</tr>
+<tr>
+<td>Deep (31) | <code>het_qda_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=5\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">88.32 → 88.78 (+0.46)</td>
+<td style="text-align: right;">88.62 → 87.59 (-1.02)</td>
+<td style="text-align: right;">87.55 → 88.51 (<strong>+0.96</strong>)</td>
+</tr>
+<tr>
+<td>Deep (31) | <code>quad_imbal_pi02</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=2\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">97.97 → 98.14 (+0.17)</td>
+<td style="text-align: right;">96.57 → 97.71 (<strong>+1.14</strong>)</td>
+<td style="text-align: right;">98.16 → 98.14 (-0.02)</td>
+</tr>
+<tr>
+<td>Deep (31) | <code>label_flip_t3_imbal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>10</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=10\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">67.33 → 66.93 (-0.41)</td>
+<td style="text-align: right;">67.29 → 66.85 (-0.44)</td>
+<td style="text-align: right;">67.41 → 67.10 (-0.31)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-b-real-world-imbalanced-tabular-datasets-8-openml-datasets-5-fold-cv">Part B: Real-World Imbalanced Tabular Datasets (8 OpenML Datasets, 5-Fold CV)</h2>
+<p><img src="hgb_se_real_heatmap.svg" alt="Real-world HGBDT squared-error class_weight heatmap" /></p>
+<h3 id="aggregate-summary-across-8-imbalanced-openml-datasets-pi-in-23-300">Aggregate Summary across 8 Imbalanced OpenML Datasets (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>2.3</mn><mi>%</mi><mo>,</mo><mn>30.0</mn><mi>%</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\pi \in [2.3\%, 30.0\%]</annotation></semantics></math>)</h3>
+<table>
+<thead>
+<tr>
+<th>Capacity</th>
+<th>Objective</th>
+<th style="text-align: right;">Unweighted Mean AUC</th>
+<th style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math> Mean (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>, W/L)</th>
+<th style="text-align: right;"><code>balanced</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>1.0</mn></mrow><annotation encoding="application/x-tex">\gamma=1.0</annotation></semantics></math> Mean (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>, W/L)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Shallow (4 leaves)</strong></td>
+<td><code>logloss</code></td>
+<td style="text-align: right;"><strong>87.32%</strong></td>
+<td style="text-align: right;">87.40% (+0.09, 5W/3L)</td>
+<td style="text-align: right;">87.39% (+0.07, 4W/2L)</td>
+</tr>
+<tr>
+<td><strong>Shallow (4 leaves)</strong></td>
+<td><code>brier_id</code> (identity)</td>
+<td style="text-align: right;">86.58%</td>
+<td style="text-align: right;">87.25% (<strong>+0.68</strong>, 4W/3L)</td>
+<td style="text-align: right;">87.28% (<strong>+0.70</strong>, 4W/4L)</td>
+</tr>
+<tr>
+<td><strong>Shallow (4 leaves)</strong></td>
+<td><code>brier_sig</code> (logit)</td>
+<td style="text-align: right;">87.05%</td>
+<td style="text-align: right;">87.04% (-0.00, 3W/4L)</td>
+<td style="text-align: right;">87.32% (<strong>+0.27</strong>, <strong>4W/1L</strong>)</td>
+</tr>
+<tr>
+<td><strong>Deep (31 leaves)</strong></td>
+<td><code>logloss</code></td>
+<td style="text-align: right;"><strong>87.82%</strong></td>
+<td style="text-align: right;">87.74% (-0.07, 3W/4L)</td>
+<td style="text-align: right;">87.74% (-0.07, 2W/3L)</td>
+</tr>
+<tr>
+<td><strong>Deep (31 leaves)</strong></td>
+<td><code>brier_id</code> (identity)</td>
+<td style="text-align: right;">86.78%</td>
+<td style="text-align: right;">86.44% (-0.34, 2W/6L)</td>
+<td style="text-align: right;">86.67% (-0.11, 3W/5L)</td>
+</tr>
+<tr>
+<td><strong>Deep (31 leaves)</strong></td>
+<td><code>brier_sig</code> (logit)</td>
+<td style="text-align: right;">87.71%</td>
+<td style="text-align: right;">87.63% (-0.09, 3W/4L)</td>
+<td style="text-align: right;">87.62% (-0.09, 3W/3L)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-c-hessian-scale-interaction-with-l2_regularization">Part C: Hessian-Scale Interaction with <code>l2_regularization</code></h2>
+<p><img src="hgb_se_l2_ablation.svg" alt="HGBDT squared-error L2 regularization ablation" /></p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Objective</th>
+<th style="text-align: right;"><code>L2=0.0</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>L2=0.1</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>L2=1.0</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>L2=10.0</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Mammography</code> (2.3%)</td>
+<td><code>logloss</code></td>
+<td style="text-align: right;">94.25 → 92.09 (-2.15)</td>
+<td style="text-align: right;">94.59 → 92.62 (-1.97)</td>
+<td style="text-align: right;">94.20 → 93.40 (-0.80)</td>
+<td style="text-align: right;">95.73 → 94.53 (-1.21)</td>
+</tr>
+<tr>
+<td><code>Mammography</code> (2.3%)</td>
+<td><code>brier_id</code></td>
+<td style="text-align: right;">92.85 → 92.90 (+0.05)</td>
+<td style="text-align: right;">92.97 → 92.92 (-0.06)</td>
+<td style="text-align: right;">92.01 → 92.75 (+0.74)</td>
+<td style="text-align: right;">93.40 → 93.48 (+0.08)</td>
+</tr>
+<tr>
+<td><code>Mammography</code> (2.3%)</td>
+<td><code>brier_sig</code></td>
+<td style="text-align: right;">94.57 → 93.41 (-1.17)</td>
+<td style="text-align: right;">95.06 → 94.18 (-0.88)</td>
+<td style="text-align: right;">95.39 → 94.50 (-0.88)</td>
+<td style="text-align: right;">94.74 → 94.97 (<strong>+0.23</strong>)</td>
+</tr>
+<tr>
+<td><code>PC1</code> (6.9%)</td>
+<td><code>logloss</code></td>
+<td style="text-align: right;">85.28 → 82.93 (-2.35)</td>
+<td style="text-align: right;">84.38 → 83.10 (-1.29)</td>
+<td style="text-align: right;">85.14 → 83.74 (-1.41)</td>
+<td style="text-align: right;">85.66 → 85.83 (+0.17)</td>
+</tr>
+<tr>
+<td><code>PC1</code> (6.9%)</td>
+<td><code>brier_id</code></td>
+<td style="text-align: right;">82.98 → 82.17 (-0.81)</td>
+<td style="text-align: right;">82.69 → 80.55 (-2.15)</td>
+<td style="text-align: right;">83.64 → 81.25 (-2.39)</td>
+<td style="text-align: right;">82.45 → 84.68 (<strong>+2.24</strong>)</td>
+</tr>
+<tr>
+<td><code>PC1</code> (6.9%)</td>
+<td><code>brier_sig</code></td>
+<td style="text-align: right;">83.68 → 82.03 (-1.65)</td>
+<td style="text-align: right;">84.07 → 83.45 (-0.62)</td>
+<td style="text-align: right;">85.45 → 84.10 (-1.35)</td>
+<td style="text-align: right;">83.74 → 85.35 (<strong>+1.62</strong>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="key-takeaways">Key Takeaways</h2>
+<ol type="1">
+<li><strong>Identity-link squared error (<code>brier_id</code>) is severely handicapped without <code>class_weight</code> on imbalanced data, and <code>class_weight="balanced"</code> rescues it for shallow trees — but not deep trees:</strong>
+<ul>
+<li>Unweighted <code>brier_id</code> trails <code>logloss</code> by <code>-0.74 pp</code> (shallow) and <code>-1.04 pp</code> (deep) because predicting raw probabilities compresses rare-class separation into <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mi>π</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[0, \pi]</annotation></semantics></math>.</li>
+<li>For <strong>shallow trees (4 leaves)</strong>, <code>class_weight="balanced"</code> lifts <code>brier_id</code> by <strong><code>+0.70 pp</code></strong> on average (<code>+3.16 pp</code> on <code>PC1</code>, <code>+1.83 pp</code> on <code>Mammography</code>, <code>+1.81 pp</code> on <code>het_qda_pi05</code>), nearly matching <code>logloss</code>.</li>
+<li>For <strong>deep trees (31 leaves)</strong>, <code>brier_id</code> still lags <code>logloss</code> by <code>-1.15 pp</code> even with <code>class_weight="balanced"</code> (<code>-0.11 pp</code> mean delta).</li>
+</ul></li>
+<li><strong>Logit-link squared error (<code>brier_sig</code>) is already competitive unweighted, and gains cleanly from <code>class_weight="balanced"</code> on shallow trees (<code>4W/1L</code>, <code>+0.27 pp</code>) and under strong L2 regularization:</strong>
+<ul>
+<li>Because the logit link stretches low probabilities onto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mi>∞</mi><mo>,</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(-\infty, 0)</annotation></semantics></math>, unweighted <code>brier_sig</code> nearly ties <code>logloss</code> (<code>87.71%</code> vs <code>87.82%</code> deep).</li>
+<li>For <strong>shallow trees</strong>, <code>balanced</code> restores <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>h</mi><mi>i</mi></msub><mo>=</mo><mn>2</mn><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">[</mo><mi>p</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">h_i = 2 w_i[p(1-p)]^2</annotation></semantics></math> in the overlap region, lifting <code>brier_sig</code> to <code>87.32%</code> (<code>+0.80 pp</code> on <code>Sick</code>, <code>+0.88 pp</code> on <code>Blood Transfusion</code>, <code>+0.61 pp</code> on <code>PC1</code>, <code>+1.29 pp</code> on <code>het_qda_pi05</code>).</li>
+<li>For <strong>deep trees</strong>, <code>balanced</code> helps when <code>l2_regularization</code> is large (<code>L2=10</code>: <code>+0.23 pp</code> on <code>Mammography</code>, <code>+1.62 pp</code> on <code>PC1</code>) because unweighted <code>brier_sig</code> has <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>100</mn><mtext mathvariant="normal">–</mtext><mn>1000</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">\sim 100\text{--}1000\times</annotation></semantics></math> smaller tail Hessians, but hurts at <code>L2=0</code> (<code>-1.17</code> to <code>-1.65 pp</code>) due to positive memorization.</li>
+</ul></li>
+<li><strong>Bottom line:</strong> If you train binary HGBDT with squared error, <strong>prefer the logit link (<code>brier_sig</code>) over the identity link (<code>brier_id</code>)</strong>. Use <code>class_weight="balanced"</code> for <strong>shallow</strong> <code>brier_id</code> or <code>brier_sig</code> trees on imbalanced data; for <strong>deep</strong> trees, keep <code>brier_sig</code> unweighted with modest <code>l2_regularization</code> (around <code>0.1–1.0</code>) rather than setting <code>class_weight="balanced"</code>.</li>
+</ol>
+<h2 id="reproducibility">Reproducibility</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">PYTHONWARNINGS</span><span class="op">=</span>ignore <span class="ex">pixi</span> run python experiments/exp08_hgb_squared_error_cw.py</span></code></pre></div>
+<p>Raw outputs: <a href="results.json"><code>results.json</code></a>.</p>
+
+</main>
+</body>
+</html>
