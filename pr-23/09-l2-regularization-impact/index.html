@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>09-l2-regularization-impact</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-09--impact-of-ell_2-regularization-on-direct-linear-roc-auc-optimization">Iteration 09 — Impact of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Regularization on Direct Linear ROC-AUC Optimization</h1>
+<h2 id="motivation">Motivation</h2>
+<p>In Iterations 01–04, every linear method was evaluated with <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> selected by inner cross-validation over <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>2</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[10^{-4}, 10^2]</annotation></semantics></math>. This iteration isolates the effect of <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization itself</strong> on the comparison between direct ROC-AUC optimizers (<code>pair_sq</code>, <code>pair_sqhinge</code>, Blondel <code>softrank_l2</code>, <code>smooth_auc</code>) and strictly proper scoring rules (<code>logreg</code>, <code>logreg_bal</code>, <code>brier_sig_bal</code>, <code>brier_lin</code>):</p>
+<ol type="1">
+<li><strong>Untuned vs. fixed vs. CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>:</strong> How much of the apparent advantage of direct ROC-AUC over <code>logreg</code> is an artifact of under-regularized <code>logreg</code>, and which gaps survive full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning?</li>
+<li><strong>Scale and curvature mismatch:</strong> Why does a single fixed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> favor different losses, and what happens to the weight norm <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><mi>w</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\|w(\alpha)\|_2</annotation></semantics></math> and direction <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="postfix">∥</mo><mi>w</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">w(\alpha)/\|w(\alpha)\|_2</annotation></semantics></math> across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>5</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>3</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\alpha \in [10^{-5}, 10^3]</annotation></semantics></math>?</li>
+<li><strong>High-dimensional (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>≳</mo><msub><mi>n</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">d \gtrsim n_1</annotation></semantics></math>) &amp; CV-selection noise:</strong> Does tuning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> rescue non-convex direct ROC-AUC in small-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>/high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> regimes, and how does tuning <code>logreg</code> by <code>auc</code> compare to tuning by <code>neg_logloss</code>?</li>
+</ol>
+<h2 id="setup">Setup</h2>
+<p>Every method minimizes <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>X</mi><mtext mathvariant="normal">std</mtext></msub><mi>w</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mfrac><mi>α</mi><mn>2</mn></mfrac><mo stretchy="false" form="postfix">∥</mo><mi>w</mi><msubsup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn><mn>2</mn></msubsup></mrow><annotation encoding="application/x-tex">\mathcal{L}(X_{\text{std}} w, y) + \frac{\alpha}{2}\|w\|_2^2</annotation></semantics></math> on standardized features using warm-started descending continuation (<code>fit_regularization_path</code>).</p>
+<ul>
+<li><strong>Part A (Synthetic paths):</strong> 6 regimes (<code>well_spec_imbal</code>, <code>high_dim_imbal</code>, <code>het_qda_imbal</code>, <code>label_flip_t3</code>, <code>subpop_leverage</code>, <code>nonlinear_quad</code>) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>×</mi><annotation encoding="application/x-tex">\times</annotation></semantics></math> 8 methods <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>×</mi><annotation encoding="application/x-tex">\times</annotation></semantics></math> 17 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> values in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>5</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>3</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[10^{-5}, 10^3]</annotation></semantics></math> across 10 seeds (evaluated on <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mtext mathvariant="normal">test</mtext></msub><mo>=</mo><mn>20</mn><mo>,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">n_{\text{test}} = 20{,}000</annotation></semantics></math>).</li>
+<li><strong>Part B (Real-world tabular):</strong> All 9 datasets from Iteration 04 via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>×</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">2 \times 5</annotation></semantics></math>-fold stratified CV (10 folds) over 13 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> values in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>5</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>3</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[10^{-5}, 10^3]</annotation></semantics></math>, comparing weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha = 10^{-4}</annotation></semantics></math>), fixed moderate <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha = 10^{-1}</annotation></semantics></math>), and 3-fold inner CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (plus <code>neg_logloss</code> CV for <code>logreg</code>).</li>
+<li><strong>Part C (High-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> sweep):</strong> Well-specified logistic (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>400</mn><mo>,</mo><mi>π</mi><mo>=</mo><mn>10</mn><mi>%</mi><mo>,</mo><msub><mi>n</mi><mn>1</mn></msub><mo>≈</mo><mn>40</mn></mrow><annotation encoding="application/x-tex">n=400, \pi=10\%, n_1 \approx 40</annotation></semantics></math>) across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>5</mn><mo>,</mo><mn>15</mn><mo>,</mo><mn>30</mn><mo>,</mo><mn>60</mn><mo>,</mo><mn>100</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">d \in \{5, 15, 30, 60, 100\}</annotation></semantics></math> (8 seeds).</li>
+</ul>
+<hr />
+<h2 id="part-a-synthetic-ell_2-regularization-paths">Part A: Synthetic <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Regularization Paths</h2>
+<p><img src="l2_synthetic_paths.svg" alt="Synthetic L2 regularization paths" /></p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th><code>logreg</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>logreg_bal</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>brier_lin</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>pair_sq</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>pair_sqhinge</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>softrank_l2</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>smooth_auc</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Well-spec imbal (5%, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d=10</annotation></semantics></math>)</td>
+<td><code>82.43</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.41</code></td>
+<td><code>82.25</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.22</code></td>
+<td><code>82.42</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.41</code></td>
+<td><code>82.38</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.35</code></td>
+<td><code>82.29</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.27</code></td>
+<td><code>82.33</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.18</code></td>
+<td><code>82.30</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>82.28</code></td>
+</tr>
+<tr>
+<td>High-dim (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>400</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">n=400, d=60</annotation></semantics></math>)</td>
+<td><code>72.54</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>71.78</code></td>
+<td><code>71.29</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>69.39</code></td>
+<td><code>73.40</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>73.17</code></strong></td>
+<td><code>72.37</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>71.57</code></td>
+<td><code>71.82</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>71.28</code></td>
+<td><code>71.42</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>68.53</code></td>
+<td><code>70.77</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>70.75</code></td>
+</tr>
+<tr>
+<td>Het. QDA (10%, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d=10</annotation></semantics></math>)</td>
+<td><code>79.06</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.06</code></td>
+<td><code>81.55</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>81.53</code></strong></td>
+<td><code>76.56</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>76.51</code></td>
+<td><code>81.52</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.48</code></td>
+<td><code>81.53</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.52</code></td>
+<td><code>81.42</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.45</code></td>
+<td><code>81.41</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.38</code></td>
+</tr>
+<tr>
+<td>20% flips + <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d=10</annotation></semantics></math>)</td>
+<td><code>73.15</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>73.15</code></td>
+<td><code>73.15</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>73.15</code></td>
+<td><code>72.99</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>72.99</code></td>
+<td><code>72.97</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>72.98</code></td>
+<td><code>73.03</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>73.03</code></td>
+<td><code>73.53</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>73.54</code></td>
+<td><code>73.61</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>73.61</code></strong></td>
+</tr>
+<tr>
+<td>High-leverage minority (12%)</td>
+<td><code>65.58</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.58</code></td>
+<td><code>65.58</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.57</code></td>
+<td><code>65.60</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.59</code></td>
+<td><code>65.60</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.57</code></td>
+<td><code>65.59</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.56</code></td>
+<td><code>68.17</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>67.60</code></strong></td>
+<td><code>66.56</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>66.53</code></td>
+</tr>
+<tr>
+<td>Nonlinear quadratic (20%)</td>
+<td><code>78.35</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>78.34</code></td>
+<td><code>78.72</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>78.69</code></strong></td>
+<td><code>77.83</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>77.76</code></td>
+<td><code>78.71</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>78.63</code></td>
+<td><code>78.72</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>78.69</code></strong></td>
+<td><code>78.55</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>78.51</code></td>
+<td><code>78.63</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>78.56</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-mechanism-findings">Key Mechanism Findings</h3>
+<ol type="1">
+<li><strong>Universal centroid limit (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>→</mo><mi>∞</mi></mrow><annotation encoding="application/x-tex">\alpha \to \infty</annotation></semantics></math>):</strong> At <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mn>3</mn></msup></mrow><annotation encoding="application/x-tex">\alpha = 10^3</annotation></semantics></math>, the cosine similarity between <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w(\alpha)</annotation></semantics></math> and the class-mean difference <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\mu_1 - \mu_0</annotation></semantics></math> is <strong><code>1.000</code></strong> for all 8 methods across all 6 regimes. Strong <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization erases all differences between losses.</li>
+<li><strong>Dual role of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> in bounded rank losses:</strong> For <code>smooth_auc</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\sigma(s_i - s_j)</annotation></semantics></math>) and <code>softrank_l2</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\varepsilon = 1</annotation></semantics></math>), <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> simultaneously shrinks the direction and reduces <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><mi>w</mi><msub><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msub></mrow><annotation encoding="application/x-tex">\|w\|_2</annotation></semantics></math>, which acts as an <strong>inverse temperature / smoothing bandwidth</strong>. As a result, a fixed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha = 10^{-1}</annotation></semantics></math> collapses <code>smooth_auc</code> on <code>het_qda_imbal</code> (<code>81.41%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>71.64%</code>) and <code>subpop_leverage</code> (<code>66.56%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>63.82%</code>), whereas quadratic losses (<code>pair_sq</code>, <code>pair_sqhinge</code>, <code>brier_lin</code>) have <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(1)</annotation></semantics></math> curvature and prefer <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mtext mathvariant="normal">–</mtext><mn>100</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">10\text{--}100\times</annotation></semantics></math> larger <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math>.</li>
+<li><strong>Structural advantages survive <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning:</strong> Tuning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> does not close the genuine misspecification gaps: <code>het_qda_imbal</code> (<code>+2.46 pp</code> for <code>pair_sqhinge</code>/<code>logreg_bal</code> vs <code>logreg</code>), <code>label_flip_t3</code> (<code>+0.46 pp</code> for <code>smooth_auc</code>/<code>brier_sig_bal</code>), and <code>subpop_leverage</code> (<code>+2.02 pp</code> for <code>softrank_l2</code>).</li>
+</ol>
+<p><img src="l2_norm_and_centroid.svg" alt="Weight norm and high-d sweep" /></p>
+<hr />
+<h2 id="part-b-real-world-tabular-benchmarks-9-datasets">Part B: Real-World Tabular Benchmarks (9 Datasets)</h2>
+<p><img src="l2_real_untuned_vs_tuned.svg" alt="Real-world untuned vs tuned L2" /></p>
+<h3 id="mean-roc-auc--and-delta-vs-logreg-across-all-9-real-datasets">Mean ROC-AUC (%) and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. <code>logreg</code> across all 9 Real Datasets</h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha=10^{-4}</annotation></semantics></math>)</th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. <code>logreg</code></th>
+<th>Fixed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha=10^{-1}</annotation></semantics></math>)</th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. <code>logreg</code></th>
+<th>CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math></th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. <code>logreg</code></th>
+<th>Gain (CV <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>−</mi><annotation encoding="application/x-tex">-</annotation></semantics></math> Weak)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logreg</code></td>
+<td><code>85.60</code></td>
+<td><code>+0.00</code></td>
+<td><code>86.04</code></td>
+<td><code>+0.00</code></td>
+<td><code>86.46</code></td>
+<td><code>+0.00</code></td>
+<td><strong><code>+0.86</code></strong></td>
+</tr>
+<tr>
+<td><code>logreg_bal</code></td>
+<td><code>85.92</code></td>
+<td><code>+0.31</code></td>
+<td><code>86.46</code></td>
+<td><code>+0.42</code></td>
+<td><strong><code>86.64</code></strong></td>
+<td><strong><code>+0.18</code></strong></td>
+<td><code>+0.73</code></td>
+</tr>
+<tr>
+<td><code>brier_sig_bal</code></td>
+<td><code>85.59</code></td>
+<td><code>-0.01</code></td>
+<td><code>86.21</code></td>
+<td><code>+0.17</code></td>
+<td><code>86.54</code></td>
+<td><code>+0.08</code></td>
+<td><strong><code>+0.95</code></strong></td>
+</tr>
+<tr>
+<td><code>brier_lin</code></td>
+<td><code>85.69</code></td>
+<td><code>+0.09</code></td>
+<td><code>86.10</code></td>
+<td><code>+0.06</code></td>
+<td><code>86.04</code></td>
+<td><code>-0.43</code></td>
+<td><code>+0.34</code></td>
+</tr>
+<tr>
+<td><code>pair_sq</code></td>
+<td><code>86.13</code></td>
+<td><code>+0.52</code></td>
+<td><code>86.38</code></td>
+<td><code>+0.34</code></td>
+<td><code>86.33</code></td>
+<td><code>-0.13</code></td>
+<td><code>+0.20</code></td>
+</tr>
+<tr>
+<td><code>pair_sqhinge</code></td>
+<td><code>85.80</code></td>
+<td><code>+0.20</code></td>
+<td><strong><code>86.77</code></strong></td>
+<td><strong><code>+0.73</code></strong></td>
+<td><code>86.60</code></td>
+<td><code>+0.14</code></td>
+<td><code>+0.80</code></td>
+</tr>
+<tr>
+<td><code>softrank_l2</code></td>
+<td><strong><code>86.22</code></strong></td>
+<td><strong><code>+0.61</code></strong></td>
+<td><code>86.56</code></td>
+<td><code>+0.53</code></td>
+<td><code>86.52</code></td>
+<td><code>+0.06</code></td>
+<td><code>+0.30</code></td>
+</tr>
+<tr>
+<td><code>smooth_auc</code></td>
+<td><code>86.19</code></td>
+<td><code>+0.59</code></td>
+<td><code>85.99</code></td>
+<td><code>-0.05</code></td>
+<td><code>86.61</code></td>
+<td><code>+0.15</code></td>
+<td><code>+0.42</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-real-world-takeaways">Key Real-World Takeaways</h3>
+<ol type="1">
+<li><strong>Tuning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> cuts the mean direct-AUC advantage over <code>logreg</code> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>4</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">\sim 4\times</annotation></semantics></math>:</strong>
+<ul>
+<li>Under weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>=</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup></mrow><annotation encoding="application/x-tex">\alpha = 10^{-4}</annotation></semantics></math>), <code>logreg</code> suffers quasi-separation / MLE norm blow-up on collinear or higher-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">d/n</annotation></semantics></math> datasets (<code>Ionosphere</code>: <code>86.36%</code>, <code>PC1</code>: <code>79.09%</code>, <code>Breast Cancer</code>: <code>98.94%</code>, <code>German Credit</code>: <code>77.76%</code>), making <code>softrank_l2</code> (<code>+0.61 pp</code>) and <code>smooth_auc</code> (<code>+0.59 pp</code>) appear dramatically better.</li>
+<li>Once <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> is CV-tuned, <code>logreg</code> gains <strong><code>+0.86 pp</code></strong> on average (<code>+3.77 pp</code> on <code>Ionosphere</code>, <code>+2.52 pp</code> on <code>PC1</code>, <code>+0.77 pp</code> on <code>German Credit</code>, <code>+0.55 pp</code> on <code>Breast Cancer</code>), shrinking <code>softrank_l2</code>'s mean margin from <code>+0.61 pp</code> to <strong><code>+0.06 pp</code></strong> and <code>smooth_auc</code>'s from <code>+0.59 pp</code> to <strong><code>+0.15 pp</code></strong>, while <code>logreg_bal</code> (<code>86.64%</code>) takes #1 overall.</li>
+</ul></li>
+<li><strong>Where direct ROC-AUC still wins after <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning:</strong>
+<ul>
+<li><code>Mammography</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">2.3\%</annotation></semantics></math> pos): <code>pair_sq</code> (<code>92.89%</code>) and <code>softrank_l2</code> (<code>92.69%</code>) beat CV-tuned <code>logreg</code> (<code>91.62%</code>) by <code>+1.07</code> to <code>+1.27 pp</code>.</li>
+<li><code>Spambase</code> (heavy-tailed): <code>smooth_auc</code> (<code>97.23%</code>) and <code>softrank_l2</code> (<code>97.19%</code>) still beat <code>logreg</code> (<code>97.08%</code>).</li>
+<li><code>Phoneme</code> (nonlinear): <code>softrank_l2</code> and <code>smooth_auc</code> (<code>81.39%</code>) still beat <code>logreg</code> (<code>81.29%</code>).</li>
+</ul></li>
+<li><strong>Tuning <code>logreg</code> by <code>auc</code> vs. <code>neg_logloss</code>:</strong> Across the 9 real datasets, <code>neg_logloss</code> CV is nearly identical to <code>auc</code> CV (e.g. <code>Ionosphere</code> <code>90.66%</code> vs <code>90.14%</code>, <code>Mammography</code> <code>91.99%</code> vs <code>91.62%</code>, <code>PC1</code> <code>81.18%</code> vs <code>81.61%</code>), except in high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> imbalanced settings (<code>high_dim_imbal</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>60</mn><mo>,</mo><msub><mi>n</mi><mn>1</mn></msub><mo>=</mo><mn>40</mn></mrow><annotation encoding="application/x-tex">d=60, n_1=40</annotation></semantics></math>) where <code>neg_logloss</code> over-regularizes (<code>med_a = 0.21</code> vs <code>0.021</code>), dropping ROC-AUC by <code>-4.41 pp</code> (<code>71.78%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>67.37%</code>).</li>
+<li><strong>Grid-boundary check:</strong> On 7 of 9 real datasets, <code>0%</code> of folds selected <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>&gt;</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">\alpha &gt; 100</annotation></semantics></math>, confirming Iteration 04's <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>2</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[10^{-4}, 10^2]</annotation></semantics></math> grid was unclipped; only <code>Phoneme</code> (<code>pair_sq</code>, <code>pair_sqhinge</code> 80% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&gt;</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">&gt;100</annotation></semantics></math>) and <code>Mammography</code> (<code>brier_lin</code> 30% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&gt;</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">&gt;100</annotation></semantics></math>) benefited from extending to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mn>3</mn></msup><annotation encoding="application/x-tex">10^3</annotation></semantics></math>.</li>
+</ol>
+<hr />
+<h2 id="part-c-high-dimensional-sweep-n400-pi10-n_1-approx-40">Part C: High-Dimensional Sweep (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>400</mn><mo>,</mo><mi>π</mi><mo>=</mo><mn>10</mn><mi>%</mi><mo>,</mo><msub><mi>n</mi><mn>1</mn></msub><mo>≈</mo><mn>40</mn></mrow><annotation encoding="application/x-tex">n=400, \pi=10\%, n_1 \approx 40</annotation></semantics></math>)</h2>
+<table>
+<thead>
+<tr>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math></th>
+<th><code>logreg</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>brier_lin</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>pair_sq</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>pair_sqhinge</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>softrank_l2</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+<th><code>smooth_auc</code> (weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> CV)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td><code>81.75</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.65</code></td>
+<td><code>81.72</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.68</code></td>
+<td><code>81.72</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.68</code></td>
+<td><code>81.68</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.64</code></td>
+<td><code>81.61</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.36</code></td>
+<td><code>81.62</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>81.53</code></td>
+</tr>
+<tr>
+<td>15</td>
+<td><code>79.40</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.34</code></td>
+<td><code>79.46</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.25</code></td>
+<td><code>79.42</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.32</code></td>
+<td><code>79.04</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>78.99</code></td>
+<td><code>78.84</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.32</code></td>
+<td><code>79.16</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>79.23</code></td>
+</tr>
+<tr>
+<td>30</td>
+<td><code>76.85</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>76.76</code></td>
+<td><code>76.62</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>76.53</code></td>
+<td><code>76.45</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>74.66</code></td>
+<td><code>76.63</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>76.56</code></td>
+<td><code>75.76</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>74.33</code></td>
+<td><code>75.54</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>73.92</code></td>
+</tr>
+<tr>
+<td>60</td>
+<td><code>72.99</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>72.28</code></td>
+<td><code>73.68</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>73.37</code></strong></td>
+<td><code>72.81</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>72.41</code></td>
+<td><code>72.49</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>72.22</code></td>
+<td><code>71.90</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>70.29</code></td>
+<td><code>71.78</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>71.44</code></td>
+</tr>
+<tr>
+<td>100</td>
+<td><code>64.58</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.56</code></td>
+<td><code>68.73</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <strong><code>67.74</code></strong></td>
+<td><code>67.11</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>66.35</code></td>
+<td><code>64.23</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.62</code></td>
+<td><code>64.98</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>63.61</code></td>
+<td><code>65.11</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>65.34</code></td>
+</tr>
+</tbody>
+</table>
+<p>When <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>≳</mo><msub><mi>n</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">d \gtrsim n_1</annotation></semantics></math>, 3-fold CV ROC-AUC has only <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>13</mn></mrow><annotation encoding="application/x-tex">\sim 13</annotation></semantics></math> positive examples per validation fold, making <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> selection noisy — especially for <code>softrank_l2</code>, whose PAV step structure causes CV to over-regularize (<code>-1.37</code> to <code>-2.88 pp</code> vs. weak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>). Closed-form quadratic estimators (<code>brier_lin</code>, <code>pair_sq</code>) remain the most reliable high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> baselines.</p>
+<h2 id="bottom-line">Bottom Line</h2>
+<p><strong>Tuning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization is essential for a fair comparison and substantially changes the headline numbers on real data:</strong> <code>logreg</code> benefits the most from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning (<code>+0.86 pp</code> across 9 real datasets), reducing the mean direct-AUC advantage from <code>+0.6 pp</code> (untuned) to <code>+0.06–0.15 pp</code> (tuned) and putting <code>logreg_bal</code> in #1 overall (<code>86.64%</code>). However, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning does <strong>not</strong> eliminate the genuine structural wins of direct ROC-AUC under heteroscedastic imbalance (<code>Het. QDA</code>, <code>Mammography</code>), heavy-tailed label noise (<code>label_flip_t3</code>, <code>Spambase</code>), or high-leverage minority misspecification (<code>subpop_leverage</code>).</p>
+
+</main>
+</body>
+</html>
