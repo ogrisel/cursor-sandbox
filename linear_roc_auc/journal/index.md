@@ -36,3 +36,5 @@ This research journal investigates optimal ways to fit a **linear binary classif
    Validates all 12 methods via repeated nested stratified 5-fold CV on 9 real-world datasets (`Breast Cancer`, `Ionosphere`, `Pima Diabetes`, `Blood Transfusion`, `German Credit`, `PC1`, `Spambase`, `Phoneme`, `Mammography`).
 5. [Iteration 05 — Feature Engineering vs. Bounded Direct ROC-AUC under Subpopulation Misspecification](05-feature-engineering-subpopulation/report.md)
    Tests whether `PowerTransformer`, `PolynomialFeatures`, `SplineTransformer`, and `Nystroem` RBF pipelines recover ROC-AUC on `make_nonlinear_subpopulation` and overlapping-minority controls, compared against raw linear models and the closed-form Bayes-optimal scorer.
+6. [Iteration 06 — Direct ROC-AUC Optimization for Histogram-Based Gradient Boosting (HGBDT)](06-hgbdt-direct-roc-auc/report.md)
+   Adapts `pair_sqhinge`, `pair_log`, `smooth_auc`, Blondel `softrank_l2`, and bounded `brier_sig` to scikit-learn's `_BinMapper`/`TreeGrower` engine and evaluates them across synthetic regimes and 6 real-world tabular datasets at shallow and deep tree capacities.
