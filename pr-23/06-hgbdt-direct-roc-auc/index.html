@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>06-hgbdt-direct-roc-auc</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-06--direct-roc-auc-optimization-for-histogram-based-gradient-boosting-hgbdt">Iteration 06 — Direct ROC-AUC Optimization for Histogram-Based Gradient Boosting (HGBDT)</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iterations 01–05 studied linear models <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msup><mi>x</mi><mi>⊤</mi></msup><mi>w</mi></mrow><annotation encoding="application/x-tex">s(x) = x^\top w</annotation></semantics></math>, where geometric misspecification (unequal class covariances, skewed links, high-leverage subpopulations) creates large gaps between direct ROC-AUC and unweighted log-loss. <strong>Histogram-based gradient boosting (HGBDT)</strong> is already a universal nonlinear approximator. This iteration asks:</p>
+<ol type="1">
+<li>How can direct ROC-AUC objectives (pairwise squared-hinge, pairwise logistic, smooth sigmoid AUC, and Blondel's <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math> <code>SoftRank-L2</code>) be adapted to HGBDT's per-sample gradient/Hessian split-finding engine?</li>
+<li>Under which conditions do they actually beat standard <code>logloss</code> in HGBDT?</li>
+</ol>
+<h2 id="adapting-direct-roc-auc-objectives-to-hgbdt">Adapting Direct ROC-AUC Objectives to HGBDT</h2>
+<p>We implement <code>CustomObjectiveHGBClassifier</code> (<code>src/hgb_auc.py</code>) directly on top of scikit-learn's internal <code>_BinMapper</code> and <code>TreeGrower</code>, so every objective shares the <strong>exact same histogram binning, split-finding, and L2 leaf regularization</strong> as <code>HistGradientBoostingClassifier</code> (<code>objective="logloss"</code> matches <code>HistGradientBoostingClassifier</code> bit-for-bit).</p>
+<table>
+<thead>
+<tr>
+<th>Objective</th>
+<th>Complexity / iter</th>
+<th>Per-sample Gradient <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mi>i</mi></msub><annotation encoding="application/x-tex">g_i</annotation></semantics></math></th>
+<th>Diagonal Hessian <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>h</mi><mi>i</mi></msub><annotation encoding="application/x-tex">h_i</annotation></semantics></math></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logloss</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">p_i - y_i</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_i(1-p_i)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>logloss_bal</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w_i(p_i - y_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mi>i</mi></msub><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w_i p_i(1-p_i)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>brier_sig</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>i</mi></msub><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">2(p_i - y_i)p_i(1-p_i)</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">2[p_i(1-p_i)]^2</annotation></semantics></math> (Gauss-Newton positive)</td>
+</tr>
+<tr>
+<td><code>pair_sqhinge</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math></td>
+<td>Exact prefix-sum gradient</td>
+<td>Exact active-pair count <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><mn>2</mn><mi>n</mi></mrow><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><msub><mi>c</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">\frac{2n}{n_1 n_0} c_i</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>pair_log</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0)</annotation></semantics></math></td>
+<td>Exact RankNet gradient</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mi>n</mi><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\frac{n}{n_1 n_0}\sum p_{ij}(1-p_{ij})</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>smooth_auc</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0)</annotation></semantics></math></td>
+<td>Exact sigmoid-AUC gradient</td>
+<td>Positive upper bound <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mrow><msup><mi>β</mi><mn>2</mn></msup><mi>n</mi></mrow><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\frac{\beta^2 n}{n_1 n_0}\sum p_{ij}(1-p_{ij})</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>softrank_l2</code></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math></td>
+<td>Exact PAV VJP (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mn>4</mn><mspace width="0.167em"></mspace><mtext mathvariant="normal">std</mtext><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\varepsilon = 4\,\text{std}(s)</annotation></semantics></math>)</td>
+<td>Constant $h_i = 2,\text{mean}(</td>
+</tr>
+</tbody>
+</table>
+<p>All models tune <code>n_trees</code> (up to <code>max_iter=120</code>, step <code>5</code>) on an internal 20% stratified validation split for ROC-AUC early stopping, then refit on the full training fold.</p>
+<p><img src="hgb_roc_auc_heatmap.svg" alt="HGBDT Direct ROC-AUC vs Log-Loss Heatmap" /></p>
+<h2 id="part-a-synthetic-regimes--tree-capacity-test-roc-auc--5-seeds">Part A: Synthetic Regimes × Tree Capacity (Test ROC-AUC %, 5 Seeds)</h2>
+<table>
+<thead>
+<tr>
+<th>Capacity | Regime</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><code>pair_log</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stumps (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>) | <code>well_spec_imbal</code></td>
+<td style="text-align: right;">78.21</td>
+<td style="text-align: right;">77.93</td>
+<td style="text-align: right;">77.75</td>
+<td style="text-align: right;"><strong>78.22</strong></td>
+<td style="text-align: right;">77.97</td>
+<td style="text-align: right;">69.50</td>
+<td style="text-align: right;">74.32</td>
+</tr>
+<tr>
+<td>Stumps (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>) | <code>het_qda_imbal</code></td>
+<td style="text-align: right;"><strong>86.39</strong></td>
+<td style="text-align: right;">82.42</td>
+<td style="text-align: right;">80.60</td>
+<td style="text-align: right;">84.65</td>
+<td style="text-align: right;">84.02</td>
+<td style="text-align: right;">82.41</td>
+<td style="text-align: right;">80.60</td>
+</tr>
+<tr>
+<td>Stumps (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>) | <code>label_flip_t3_25pct</code></td>
+<td style="text-align: right;">63.91</td>
+<td style="text-align: right;">63.91</td>
+<td style="text-align: right;"><strong>65.01</strong></td>
+<td style="text-align: right;">63.94</td>
+<td style="text-align: right;">63.89</td>
+<td style="text-align: right;">59.69</td>
+<td style="text-align: right;">61.33</td>
+</tr>
+<tr>
+<td>Stumps (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>) | <code>extreme_imbal_quad</code></td>
+<td style="text-align: right;">98.58</td>
+<td style="text-align: right;">98.61</td>
+<td style="text-align: right;">98.07</td>
+<td style="text-align: right;"><strong>98.62</strong></td>
+<td style="text-align: right;">98.60</td>
+<td style="text-align: right;">97.71</td>
+<td style="text-align: right;">98.53</td>
+</tr>
+<tr>
+<td>Stumps (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d=1</annotation></semantics></math>) | <code>high_lev_subpop</code></td>
+<td style="text-align: right;">88.73</td>
+<td style="text-align: right;">88.67</td>
+<td style="text-align: right;"><strong>89.23</strong></td>
+<td style="text-align: right;">88.78</td>
+<td style="text-align: right;">88.72</td>
+<td style="text-align: right;">70.39</td>
+<td style="text-align: right;">84.53</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>well_spec_imbal</code></td>
+<td style="text-align: right;">75.71</td>
+<td style="text-align: right;">75.62</td>
+<td style="text-align: right;"><strong>75.88</strong></td>
+<td style="text-align: right;">73.92</td>
+<td style="text-align: right;">75.31</td>
+<td style="text-align: right;">72.20</td>
+<td style="text-align: right;">75.25</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>het_qda_imbal</code></td>
+<td style="text-align: right;">89.82</td>
+<td style="text-align: right;"><strong>90.02</strong></td>
+<td style="text-align: right;">87.87</td>
+<td style="text-align: right;">87.28</td>
+<td style="text-align: right;">89.64</td>
+<td style="text-align: right;">85.22</td>
+<td style="text-align: right;">89.19</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>label_flip_t3_25pct</code></td>
+<td style="text-align: right;">63.59</td>
+<td style="text-align: right;">63.53</td>
+<td style="text-align: right;"><strong>63.62</strong></td>
+<td style="text-align: right;">63.05</td>
+<td style="text-align: right;">63.42</td>
+<td style="text-align: right;">61.07</td>
+<td style="text-align: right;">63.27</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>extreme_imbal_quad</code></td>
+<td style="text-align: right;">98.01</td>
+<td style="text-align: right;">98.42</td>
+<td style="text-align: right;">98.45</td>
+<td style="text-align: right;">97.41</td>
+<td style="text-align: right;">98.32</td>
+<td style="text-align: right;">95.94</td>
+<td style="text-align: right;"><strong>98.58</strong></td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>high_lev_subpop</code></td>
+<td style="text-align: right;">92.31</td>
+<td style="text-align: right;">92.30</td>
+<td style="text-align: right;">92.18</td>
+<td style="text-align: right;">92.05</td>
+<td style="text-align: right;"><strong>92.32</strong></td>
+<td style="text-align: right;">89.19</td>
+<td style="text-align: right;"><strong>92.32</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="part-b-real-world-tabular-datasets--tree-capacity-5-fold-stratified-cv-roc-auc-">Part B: Real-World Tabular Datasets × Tree Capacity (5-Fold Stratified CV ROC-AUC %)</h2>
+<table>
+<thead>
+<tr>
+<th>Capacity | Dataset</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><code>pair_log</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shallow (4 leaves) | <code>Pima Diabetes</code></td>
+<td style="text-align: right;">83.46</td>
+<td style="text-align: right;">83.20</td>
+<td style="text-align: right;">83.19</td>
+<td style="text-align: right;">83.35</td>
+<td style="text-align: right;"><strong>83.54</strong></td>
+<td style="text-align: right;">77.90</td>
+<td style="text-align: right;">83.02</td>
+</tr>
+<tr>
+<td>Shallow (4 leaves) | <code>Blood Transfusion</code></td>
+<td style="text-align: right;">74.07</td>
+<td style="text-align: right;">73.93</td>
+<td style="text-align: right;"><strong>74.14</strong></td>
+<td style="text-align: right;">73.97</td>
+<td style="text-align: right;">73.90</td>
+<td style="text-align: right;">72.61</td>
+<td style="text-align: right;">73.12</td>
+</tr>
+<tr>
+<td>Shallow (4 leaves) | <code>German Credit</code></td>
+<td style="text-align: right;"><strong>77.32</strong></td>
+<td style="text-align: right;">76.66</td>
+<td style="text-align: right;">76.80</td>
+<td style="text-align: right;">76.83</td>
+<td style="text-align: right;">76.34</td>
+<td style="text-align: right;">71.23</td>
+<td style="text-align: right;">75.45</td>
+</tr>
+<tr>
+<td>Shallow (4 leaves) | <code>PC1</code> (6.9% pos)</td>
+<td style="text-align: right;">84.14</td>
+<td style="text-align: right;">84.44</td>
+<td style="text-align: right;">83.20</td>
+<td style="text-align: right;">84.20</td>
+<td style="text-align: right;"><strong>84.70</strong></td>
+<td style="text-align: right;">83.29</td>
+<td style="text-align: right;">83.88</td>
+</tr>
+<tr>
+<td>Shallow (4 leaves) | <code>Phoneme</code></td>
+<td style="text-align: right;">90.91</td>
+<td style="text-align: right;">90.80</td>
+<td style="text-align: right;"><strong>91.37</strong></td>
+<td style="text-align: right;">90.89</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">80.37</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>Shallow (4 leaves) | <code>Mammography</code> (2.3% pos)</td>
+<td style="text-align: right;"><strong>95.02</strong></td>
+<td style="text-align: right;">94.50</td>
+<td style="text-align: right;">94.38</td>
+<td style="text-align: right;">94.15</td>
+<td style="text-align: right;">94.04</td>
+<td style="text-align: right;">93.42</td>
+<td style="text-align: right;">93.72</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>Pima Diabetes</code></td>
+<td style="text-align: right;">81.58</td>
+<td style="text-align: right;">81.74</td>
+<td style="text-align: right;"><strong>82.08</strong></td>
+<td style="text-align: right;">81.56</td>
+<td style="text-align: right;">81.62</td>
+<td style="text-align: right;">80.79</td>
+<td style="text-align: right;">81.58</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>Blood Transfusion</code></td>
+<td style="text-align: right;">73.77</td>
+<td style="text-align: right;">73.55</td>
+<td style="text-align: right;">73.81</td>
+<td style="text-align: right;">73.21</td>
+<td style="text-align: right;">73.36</td>
+<td style="text-align: right;">73.19</td>
+<td style="text-align: right;"><strong>73.96</strong></td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>German Credit</code></td>
+<td style="text-align: right;">75.94</td>
+<td style="text-align: right;">75.68</td>
+<td style="text-align: right;"><strong>77.39</strong></td>
+<td style="text-align: right;">76.03</td>
+<td style="text-align: right;">76.80</td>
+<td style="text-align: right;">73.70</td>
+<td style="text-align: right;">75.62</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>PC1</code> (6.9% pos)</td>
+<td style="text-align: right;">85.14</td>
+<td style="text-align: right;">83.74</td>
+<td style="text-align: right;"><strong>85.47</strong></td>
+<td style="text-align: right;">79.09</td>
+<td style="text-align: right;">83.51</td>
+<td style="text-align: right;">84.83</td>
+<td style="text-align: right;">83.27</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>Phoneme</code></td>
+<td style="text-align: right;">95.18</td>
+<td style="text-align: right;">94.99</td>
+<td style="text-align: right;">95.06</td>
+<td style="text-align: right;"><strong>95.19</strong></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">91.18</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>Trees (31 leaves) | <code>Mammography</code> (2.3% pos)</td>
+<td style="text-align: right;">94.20</td>
+<td style="text-align: right;">93.40</td>
+<td style="text-align: right;"><strong>95.53</strong></td>
+<td style="text-align: right;">92.33</td>
+<td style="text-align: right;">93.41</td>
+<td style="text-align: right;">91.54</td>
+<td style="text-align: right;">94.08</td>
+</tr>
+</tbody>
+</table>
+<h2 id="key-findings">Key Findings</h2>
+<ol type="1">
+<li><strong>Geometric misspecification largely disappears in HGBDT.</strong> Because 31-leaf trees are universal nonlinear approximators, <code>logloss</code> already handles <code>het_qda_imbal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>89.82</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">89.82\%</annotation></semantics></math>) and <code>high_lev_subpop</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>92.31</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">92.31\%</annotation></semantics></math>), so pairwise AUC losses (<code>pair_log</code>, <code>smooth_auc</code>) only tie <code>logloss</code> within <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>0.2</mn></mrow><annotation encoding="application/x-tex">\pm 0.2</annotation></semantics></math> pp there.</li>
+<li><strong>Where direct ROC-AUC beats <code>logloss</code> in HGBDT:</strong>
+<ul>
+<li><strong>Extreme class imbalance (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi = 2\%</annotation></semantics></math>) with deep trees (<code>trees_31 | extreme_imbal_quad</code>):</strong> <code>smooth_auc</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>98.58</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">98.58\%</annotation></semantics></math>, <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.57</mn></mrow><annotation encoding="application/x-tex">+0.57</annotation></semantics></math> pp</strong>), <code>brier_sig</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.44</mn></mrow><annotation encoding="application/x-tex">+0.44</annotation></semantics></math> pp), <code>logloss_bal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.41</mn></mrow><annotation encoding="application/x-tex">+0.41</annotation></semantics></math> pp), and <code>pair_log</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.31</mn></mrow><annotation encoding="application/x-tex">+0.31</annotation></semantics></math> pp) all beat standard <code>logloss</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>98.01</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">98.01\%</annotation></semantics></math>).</li>
+<li><strong>Moderate-to-high-capacity trees on noisy/imbalanced tabular data:</strong> <code>pair_log</code> beats <code>logloss</code> by <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.56</mn></mrow><annotation encoding="application/x-tex">+0.56</annotation></semantics></math> pp</strong> on <code>shallow_4 | PC1</code> and <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.86</mn></mrow><annotation encoding="application/x-tex">+0.86</annotation></semantics></math> pp</strong> on <code>trees_31 | German Credit</code>.</li>
+</ul></li>
+<li><strong>The surprise winner for high-capacity HGBDT is bounded <code>brier_sig</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math>).</strong> At <code>max_leaf_nodes=31</code>, <code>brier_sig</code> (with positive Gauss-Newton diagonal Hessian <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo stretchy="false" form="prefix">[</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">2[p_i(1-p_i)]^2</annotation></semantics></math>) beats <code>logloss</code> on <strong>5 of 6 real datasets</strong> — including <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.45</mn></mrow><annotation encoding="application/x-tex">+1.45</annotation></semantics></math> pp</strong> on <code>German Credit</code>, <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.33</mn></mrow><annotation encoding="application/x-tex">+1.33</annotation></semantics></math> pp</strong> on <code>Mammography</code>, and <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.50</mn></mrow><annotation encoding="application/x-tex">+0.50</annotation></semantics></math> pp</strong> on <code>Pima Diabetes</code> — and beats <code>logloss</code> by <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.10</mn></mrow><annotation encoding="application/x-tex">+1.10</annotation></semantics></math> pp</strong> on <code>stumps_d1 | label_flip_t3_25pct</code>. Because <code>brier_sig</code> is bounded, deep trees cannot waste splits memorizing confident mislabeled points, while still receiving exact per-sample second-order curvature in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> time.</li>
+<li><strong>Why Blondel's <code>SoftRank-L2</code> underperforms in HGBDT (unlike in linear models):</strong> <code>SoftRank-L2</code> is piecewise linear in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math> (zero exact Hessian almost everywhere), so <code>TreeGrower</code> loses Newton leaf damping; furthermore, discrete tree leaf plateaus cause discontinuous PAV block merges and zero-gradient singleton blocks. Even after scaling <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ε</mi><mo>=</mo><mn>4</mn><mspace width="0.167em"></mspace><mtext mathvariant="normal">std</mtext><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\varepsilon = 4\,\text{std}(s)</annotation></semantics></math>, <code>softrank_l2</code> trails <code>logloss</code> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.3</mn></mrow><annotation encoding="application/x-tex">-0.3</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> pp across regimes.</li>
+</ol>
+<h2 id="reproducibility">Reproducibility</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pixi</span> run python experiments/exp06_hgb_roc_auc.py</span></code></pre></div>
+<p>Raw outputs: <a href="results.json"><code>results.json</code></a>.</p>
+
+</main>
+</body>
+</html>

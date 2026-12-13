@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>05-feature-engineering-subpopulation</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-05--feature-engineering-vs-bounded-direct-roc-auc-under-subpopulation-misspecification">Iteration 05 — Feature Engineering vs. Bounded Direct ROC-AUC under Subpopulation Misspecification</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iterations 01–03 showed that a high-leverage minority subpopulation with reversed labels can severely degrade convex linear losses. A natural practical question is whether <strong>standard scikit-learn feature-engineering pipelines</strong> (<code>PowerTransformer</code>, <code>SplineTransformer</code>, <code>Nystroem</code>, <code>PolynomialFeatures</code>) resolve this misspecification directly — and whether the choice of loss (<code>logreg</code> vs. Blondel <code>softrank_l2</code>) still matters once the feature map is flexible enough.</p>
+<h2 id="experimental-setup">Experimental Setup</h2>
+<p>We evaluate 4 scenarios (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d = 10</annotation></semantics></math>, 5 seeds, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>40</mn><mo>,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">40{,}000</annotation></semantics></math>-row test set, 3-fold stratified CV for regularization/kernel hyperparameters):</p>
+<ol type="1">
+<li><strong>High-leverage minority (<code>lev=5</code>, <code>n=2000</code>):</strong> Mirrors <code>src/dgp.py::make_nonlinear_subpopulation</code>: 85% majority drawn from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒩</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><msub><mi>I</mi><mi>d</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{N}(0, I_d)</annotation></semantics></math> with <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo>=</mo><mn>1</mn><mo>∣</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mn>3</mn><msup><mi>w</mi><mi>⊤</mi></msup><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P(y=1\mid x)=\sigma(3 w^\top x)</annotation></semantics></math>, plus 15% minority clusters at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>5</mn><mi>w</mi><mo>∓</mo><mn>2.5</mn><msub><mi>e</mi><mo>⟂</mo></msub></mrow><annotation encoding="application/x-tex">\pm 5 w \mp 2.5 e_\perp</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>0.4</mn></mrow><annotation encoding="application/x-tex">\sigma=0.4</annotation></semantics></math>) with reversed deterministic labels.</li>
+<li><strong>High-leverage minority (<code>lev=5</code>, <code>n=500</code>):</strong> Same DGP at smaller sample size.</li>
+<li><strong>Weak-offset minority (<code>lev=1</code>, <code>n=2000</code>):</strong> Minority clusters at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>1</mn><mi>w</mi><mo>∓</mo><mn>0.5</mn><msub><mi>e</mi><mo>⟂</mo></msub></mrow><annotation encoding="application/x-tex">\pm 1 w \mp 0.5 e_\perp</annotation></semantics></math>, partially overlapping the majority.</li>
+<li><strong>Fully overlapping minority (<code>n=2000</code>, unidentifiable control):</strong> 15% reversed-label minority drawn from the exact same <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒩</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><msub><mi>I</mi><mi>d</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{N}(0, I_d)</annotation></semantics></math> covariate distribution as the majority, so subpopulation membership is not identifiable from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>.</li>
+</ol>
+<p>Each scenario includes the <strong>closed-form Bayes-optimal scorer</strong> of the generating mixture and the <strong>oracle linear direction</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math>.</p>
+<p><img src="fe_subpop_comparison.svg" alt="Feature engineering vs. bounded direct ROC-AUC under subpopulation misspecification" /></p>
+<h2 id="results-test-roc-auc--mean-pm-std-across-5-seeds">Results (Test ROC-AUC %, Mean <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>±</mi><annotation encoding="application/x-tex">\pm</annotation></semantics></math> Std across 5 Seeds)</h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th><code>lev=5, n=2000</code> (All / Main / Min.)</th>
+<th><code>lev=5, n=500</code> (All)</th>
+<th><code>lev=1, n=2000</code> (All)</th>
+<th>Fully overlapping (All)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logreg (raw)</code></td>
+<td>67.92 ± 0.19 (60.05 / 99.98)</td>
+<td>66.43 ± 1.28</td>
+<td>75.34 ± 0.22</td>
+<td>79.24 ± 0.10</td>
+</tr>
+<tr>
+<td><code>Blondel softrank_l2 (raw)</code></td>
+<td>67.99 ± 0.16 (61.08 / 99.91)</td>
+<td>65.87 ± 1.63</td>
+<td>75.38 ± 0.17</td>
+<td>79.23 ± 0.11</td>
+</tr>
+<tr>
+<td><code>logreg + PowerTransformer</code></td>
+<td>67.92 ± 0.19 (60.06 / 99.98)</td>
+<td>66.43 ± 1.28</td>
+<td>75.33 ± 0.22</td>
+<td>79.24 ± 0.11</td>
+</tr>
+<tr>
+<td><code>logreg + PolynomialFeatures(2)</code></td>
+<td>66.05 ± 0.30 (58.55 / 99.69)</td>
+<td>61.29 ± 2.19</td>
+<td>74.00 ± 0.32</td>
+<td>78.01 ± 0.19</td>
+</tr>
+<tr>
+<td><code>logreg + SplineTransformer</code></td>
+<td>90.58 ± 0.12 (87.81 / 99.69)</td>
+<td>88.66 ± 0.42</td>
+<td>79.13 ± 0.25</td>
+<td>78.34 ± 0.16</td>
+</tr>
+<tr>
+<td><code>Blondel softrank_l2 + Spline</code></td>
+<td>90.69 ± 0.18 (88.04 / 99.48)</td>
+<td>87.79 ± 0.65</td>
+<td>78.77 ± 0.42</td>
+<td>78.58 ± 0.09</td>
+</tr>
+<tr>
+<td><code>logreg + Nystroem RBF</code></td>
+<td><strong>93.04 ± 0.18</strong> (90.54 / 99.99)</td>
+<td><strong>90.89 ± 0.14</strong></td>
+<td><strong>88.68 ± 0.22</strong></td>
+<td>79.14 ± 0.19</td>
+</tr>
+<tr>
+<td><code>HistGradientBoosting</code></td>
+<td>92.15 ± 0.21 (89.24 / 100.00)</td>
+<td>90.23 ± 0.43</td>
+<td>87.41 ± 0.31</td>
+<td>75.05 ± 0.24</td>
+</tr>
+<tr>
+<td><code>Oracle linear w</code></td>
+<td>66.37 ± 0.09 (91.86 / 0.00)</td>
+<td>66.37 ± 0.09</td>
+<td>75.02 ± 0.14</td>
+<td>79.39 ± 0.07</td>
+</tr>
+<tr>
+<td><code>Bayes-optimal</code></td>
+<td>94.12 ± 0.09 (91.86 / 100.00)</td>
+<td>94.12 ± 0.09</td>
+<td>92.35 ± 0.09</td>
+<td>79.39 ± 0.07</td>
+</tr>
+</tbody>
+</table>
+<h2 id="key-findings">Key Findings</h2>
+<ol type="1">
+<li><strong>Identifiable subpopulation misspecification is solved by feature engineering, not by changing the loss.</strong> When the minority sits in a distinct region of feature space (<code>lev=5</code> or <code>lev=1</code>), <code>logreg + Nystroem RBF</code> reaches <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>93.04</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">93.04\%</annotation></semantics></math> (within <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.1</mn><annotation encoding="application/x-tex">1.1</annotation></semantics></math> pp of the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>94.12</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">94.12\%</annotation></semantics></math> Bayes ceiling) and <code>logreg + SplineTransformer</code> (with <code>extrapolation="linear"</code>) reaches <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>90.58</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">90.58\%</annotation></semantics></math>. Once splines are added, <code>logreg</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>90.58</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">90.58\%</annotation></semantics></math>) and Blondel <code>softrank_l2</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>90.69</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">90.69\%</annotation></semantics></math>) effectively tie.</li>
+<li><strong>Not all feature transforms help.</strong> <code>PowerTransformer</code> (per-feature monotone Yeo-Johnson) cannot undo a sign reversal in a joint linear projection (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>67.92</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">67.92\%</annotation></semantics></math>), and degree-2 <code>PolynomialFeatures</code> slightly hurts (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>66.05</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">66.05\%</annotation></semantics></math>) because quadratic terms do not express a tail reversal.</li>
+<li><strong>When the minority is unidentifiable from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>, flexibility hurts.</strong> On the fully overlapping reversed-label control, the Bayes-optimal ranking is monotone in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>w</mi><mi>⊤</mi></msup><mi>x</mi></mrow><annotation encoding="application/x-tex">w^\top x</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>79.39</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">79.39\%</annotation></semantics></math>). Raw <code>logreg</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>79.24</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">79.24\%</annotation></semantics></math>) and raw <code>softrank_l2</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>79.23</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">79.23\%</annotation></semantics></math>) match Bayes, while splines, polynomials, and <code>HistGradientBoosting</code> lose <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.9</mn><mtext mathvariant="normal">–</mtext><mn>4.2</mn></mrow><annotation encoding="application/x-tex">0.9\text{--}4.2</annotation></semantics></math> pp to variance.</li>
+<li><strong>Geometry dependence of the bounded-loss advantage.</strong> Unlike the Iteration 02 sweep (where raw <code>softrank_l2</code> beat <code>logreg</code> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>7.9</mn><mtext mathvariant="normal">–</mtext><mn>13.4</mn></mrow><annotation encoding="application/x-tex">+7.9\text{--}13.4</annotation></semantics></math> pp), raw <code>softrank_l2</code> ties <code>logreg</code> here (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>67.99</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">67.99\%</annotation></semantics></math> vs. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>67.92</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">67.92\%</annotation></semantics></math>) because the 15% minority has a clean orthogonal separation along <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>e</mi><mo>⟂</mo></msub><annotation encoding="application/x-tex">e_\perp</annotation></semantics></math>.</li>
+</ol>
+<h2 id="reproducibility">Reproducibility</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pixi</span> run python experiments/exp05_feature_engineering_subpop.py</span></code></pre></div>
+<p>Raw outputs: <a href="results.json"><code>results.json</code></a>.</p>
+
+</main>
+</body>
+</html>
