@@ -145,13 +145,16 @@ def compute_grad_hess(
     objective: str,
     softrank_eps: float = 0.5,
     smooth_beta: float = 1.0,
+    sample_weight: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return (gradients, hessians) scaled to O(1) per sample for TreeGrower."""
     n = len(scores)
+    sw = np.ones(n, dtype=np.float64) if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
+
     if objective == "logloss":
         p = expit(scores)
-        g = p - y
-        h = np.maximum(p * (1.0 - p), 1e-6)
+        g = sw * (p - y)
+        h = np.maximum(sw * p * (1.0 - p), 1e-6)
         return g, h
 
     if objective == "logloss_bal":
@@ -163,12 +166,18 @@ def compute_grad_hess(
         h = np.maximum(w * p * (1.0 - p), 1e-6)
         return g, h
 
+    if objective == "brier_id":
+        # Squared error with identity link: L = 0.5 * sw * (s - y)^2
+        g = sw * (scores - y)
+        h = np.maximum(sw, 1e-6)
+        return g, h
+
     if objective == "brier_sig":
         p = expit(scores)
         dp = p * (1.0 - p)
-        g = 2.0 * (p - y) * dp
+        g = 2.0 * sw * (p - y) * dp
         # Gauss-Newton positive diagonal Hessian (exact 2nd deriv can be negative in tails)
-        h = np.maximum(2.0 * dp * dp, 1e-4)
+        h = np.maximum(2.0 * sw * dp * dp, 1e-6)
         return g, h
 
     if objective == "brier_sig_bal":
@@ -252,9 +261,15 @@ class CustomObjectiveHGBClassifier:
         self.smooth_beta = smooth_beta
         self.random_state = random_state
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> "CustomObjectiveHGBClassifier":
+    def fit(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        sample_weight: np.ndarray | None = None,
+    ) -> "CustomObjectiveHGBClassifier":
         X = np.asarray(X, dtype=np.float64)
         y = np.asarray(y, dtype=np.float64)
+        sw = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
         rng = np.random.default_rng(self.random_state)
 
         self._bin_mapper = _BinMapper(
@@ -264,9 +279,15 @@ class CustomObjectiveHGBClassifier:
         X_binned = self._bin_mapper.fit_transform(X)
         n_bins_non_missing = self._bin_mapper.n_bins_non_missing_
 
-        if self.objective in ("logloss", "brier_sig"):
+        if sw is not None:
+            p0 = float(np.clip(np.sum(sw * y) / np.sum(sw), 1e-6, 1.0 - 1e-6))
+        else:
             p0 = float(np.clip(np.mean(y), 1e-6, 1.0 - 1e-6))
+
+        if self.objective in ("logloss", "brier_sig"):
             self._init_score = float(np.log(p0 / (1.0 - p0)))
+        elif self.objective == "brier_id":
+            self._init_score = p0
         else:
             self._init_score = 0.0
 
@@ -280,6 +301,7 @@ class CustomObjectiveHGBClassifier:
                 self.objective,
                 softrank_eps=self.softrank_eps,
                 smooth_beta=self.smooth_beta,
+                sample_weight=sw,
             )
             grower = TreeGrower(
                 X_binned,
