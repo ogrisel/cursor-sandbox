@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>04-real-tabular-benchmarks</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-04-real-world-tabular-benchmarks">Iteration 04: Real-World Tabular Benchmarks</h1>
+<h2 id="setup">Setup</h2>
+<p>We evaluate all <strong>12 linear methods</strong> on <strong>9 diverse real-world binary classification datasets</strong> from scikit-learn and OpenML spanning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>351</mn><mo>,</mo><mn>11</mn><mo>,</mo><mn>183</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">n \in [351, 11{,}183]</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>4</mn><mo>,</mo><mn>57</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">d \in [4, 57]</annotation></semantics></math>, and positive prevalence <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>2.3</mn><mi>%</mi><mo>,</mo><mn>39.4</mn><mi>%</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\pi \in [2.3\%, 39.4\%]</annotation></semantics></math>. Each dataset uses <strong>Repeated Stratified 5-Fold CV</strong> (3 repeats = 15 folds for <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>≤</mo><mn>1500</mn></mrow><annotation encoding="application/x-tex">n \le 1500</annotation></semantics></math>; 2 repeats = 10 folds for <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>&gt;</mo><mn>1500</mn></mrow><annotation encoding="application/x-tex">n &gt; 1500</annotation></semantics></math>) with inner 3-fold stratified CV selecting <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>2</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\alpha \in [10^{-4}, 10^2]</annotation></semantics></math> (9 log-spaced values) by validation ROC-AUC. Features are standardized strictly inside each training fold; raw skewed/heavy-tailed distributions are preserved as-is to test real-world robustness.</p>
+<h2 id="results">Results</h2>
+<p><img src="real_delta_heatmap.svg" alt="Real-world tabular benchmark heatmap vs Logistic Regression" /></p>
+<p>Mean CV test ROC-AUC (%) across folds (bold = best per dataset):</p>
+<table>
+<thead>
+<tr>
+<th>Dataset (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>,</mo><mi>d</mi></mrow><annotation encoding="application/x-tex">n, d</annotation></semantics></math>, prev)</th>
+<th style="text-align: right;"><code>logreg</code></th>
+<th style="text-align: right;"><code>logreg_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+<th style="text-align: right;"><code>brier_lin</code></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><code>pair_log</code></th>
+<th style="text-align: right;"><code>fy_rank</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><code>softrank_kl</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Breast Cancer (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>569</mn><mo>,</mo><mn>30</mn><mo>,</mo><mn>37.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">569, 30, 37.3\%</annotation></semantics></math>)</td>
+<td style="text-align: right;"><strong>99.52</strong></td>
+<td style="text-align: right;">99.50</td>
+<td style="text-align: right;">99.49</td>
+<td style="text-align: right;">99.48</td>
+<td style="text-align: right;">99.29</td>
+<td style="text-align: right;">99.28</td>
+<td style="text-align: right;">99.44</td>
+<td style="text-align: right;">99.45</td>
+<td style="text-align: right;">99.32</td>
+<td style="text-align: right;">99.23</td>
+<td style="text-align: right;">99.33</td>
+<td style="text-align: right;">99.48</td>
+</tr>
+<tr>
+<td>Ionosphere (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>351</mn><mo>,</mo><mn>33</mn><mo>,</mo><mn>35.9</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">351, 33, 35.9\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">90.62</td>
+<td style="text-align: right;">90.70</td>
+<td style="text-align: right;">89.56</td>
+<td style="text-align: right;">90.01</td>
+<td style="text-align: right;">90.59</td>
+<td style="text-align: right;">89.91</td>
+<td style="text-align: right;">90.57</td>
+<td style="text-align: right;"><strong>91.02</strong></td>
+<td style="text-align: right;">90.39</td>
+<td style="text-align: right;">89.91</td>
+<td style="text-align: right;">89.09</td>
+<td style="text-align: right;">90.31</td>
+</tr>
+<tr>
+<td>Pima Diabetes (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>768</mn><mo>,</mo><mn>8</mn><mo>,</mo><mn>34.9</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">768, 8, 34.9\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">82.94</td>
+<td style="text-align: right;">82.90</td>
+<td style="text-align: right;"><strong>83.13</strong></td>
+<td style="text-align: right;">83.02</td>
+<td style="text-align: right;">82.97</td>
+<td style="text-align: right;">82.95</td>
+<td style="text-align: right;">82.92</td>
+<td style="text-align: right;">82.86</td>
+<td style="text-align: right;">82.97</td>
+<td style="text-align: right;">82.98</td>
+<td style="text-align: right;">82.87</td>
+<td style="text-align: right;">82.93</td>
+</tr>
+<tr>
+<td>Blood Transf. (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>748</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>23.8</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">748, 4, 23.8\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">75.44</td>
+<td style="text-align: right;">75.47</td>
+<td style="text-align: right;">75.44</td>
+<td style="text-align: right;">75.58</td>
+<td style="text-align: right;">75.41</td>
+<td style="text-align: right;">75.44</td>
+<td style="text-align: right;">75.41</td>
+<td style="text-align: right;">75.53</td>
+<td style="text-align: right;">75.34</td>
+<td style="text-align: right;">75.42</td>
+<td style="text-align: right;">75.57</td>
+<td style="text-align: right;"><strong>75.60</strong></td>
+</tr>
+<tr>
+<td>German Credit (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1000</mn><mo>,</mo><mn>48</mn><mo>,</mo><mn>30.0</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">1000, 48, 30.0\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">78.54</td>
+<td style="text-align: right;">78.61</td>
+<td style="text-align: right;">78.61</td>
+<td style="text-align: right;">78.55</td>
+<td style="text-align: right;">78.46</td>
+<td style="text-align: right;"><strong>78.63</strong></td>
+<td style="text-align: right;">78.57</td>
+<td style="text-align: right;">78.48</td>
+<td style="text-align: right;">78.53</td>
+<td style="text-align: right;">78.61</td>
+<td style="text-align: right;">78.18</td>
+<td style="text-align: right;">78.54</td>
+</tr>
+<tr>
+<td>PC1 Defects (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1109</mn><mo>,</mo><mn>21</mn><mo>,</mo><mn>6.9</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">1109, 21, 6.9\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">82.42</td>
+<td style="text-align: right;">83.31</td>
+<td style="text-align: right;">80.33</td>
+<td style="text-align: right;">82.53</td>
+<td style="text-align: right;">80.63</td>
+<td style="text-align: right;">82.21</td>
+<td style="text-align: right;">83.10</td>
+<td style="text-align: right;">83.36</td>
+<td style="text-align: right;">80.59</td>
+<td style="text-align: right;">82.19</td>
+<td style="text-align: right;"><strong>83.40</strong></td>
+<td style="text-align: right;">83.11</td>
+</tr>
+<tr>
+<td>Spambase (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4601</mn><mo>,</mo><mn>57</mn><mo>,</mo><mn>39.4</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">4601, 57, 39.4\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">97.09</td>
+<td style="text-align: right;">97.12</td>
+<td style="text-align: right;">97.10</td>
+<td style="text-align: right;">97.16</td>
+<td style="text-align: right;">95.13</td>
+<td style="text-align: right;">95.23</td>
+<td style="text-align: right;">97.00</td>
+<td style="text-align: right;">96.96</td>
+<td style="text-align: right;">95.30</td>
+<td style="text-align: right;"><strong>97.22</strong></td>
+<td style="text-align: right;">97.16</td>
+<td style="text-align: right;">97.18</td>
+</tr>
+<tr>
+<td>Phoneme (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>5404</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>29.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">5404, 5, 29.3\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">81.29</td>
+<td style="text-align: right;">81.23</td>
+<td style="text-align: right;">81.31</td>
+<td style="text-align: right;">81.24</td>
+<td style="text-align: right;">81.34</td>
+<td style="text-align: right;">81.23</td>
+<td style="text-align: right;">81.21</td>
+<td style="text-align: right;">81.22</td>
+<td style="text-align: right;">81.34</td>
+<td style="text-align: right;"><strong>81.40</strong></td>
+<td style="text-align: right;">81.39</td>
+<td style="text-align: right;">81.38</td>
+</tr>
+<tr>
+<td>Mammography (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>11183</mn><mo>,</mo><mn>6</mn><mo>,</mo><mn>2.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">11183, 6, 2.3\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">91.68</td>
+<td style="text-align: right;">92.00</td>
+<td style="text-align: right;">92.40</td>
+<td style="text-align: right;">92.61</td>
+<td style="text-align: right;">90.92</td>
+<td style="text-align: right;"><strong>92.78</strong></td>
+<td style="text-align: right;">92.15</td>
+<td style="text-align: right;">92.08</td>
+<td style="text-align: right;">90.56</td>
+<td style="text-align: right;">92.52</td>
+<td style="text-align: right;">92.72</td>
+<td style="text-align: right;">92.34</td>
+</tr>
+<tr>
+<td><strong>Mean <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs <code>logreg</code> (pp)</strong></td>
+<td style="text-align: right;"><code>0.00</code></td>
+<td style="text-align: right;"><code>+0.14</code></td>
+<td style="text-align: right;"><code>-0.24</code></td>
+<td style="text-align: right;"><code>+0.07</code></td>
+<td style="text-align: right;"><code>-0.53</code></td>
+<td style="text-align: right;"><code>-0.21</code></td>
+<td style="text-align: right;"><code>+0.09</code></td>
+<td style="text-align: right;"><strong><code>+0.16</code></strong></td>
+<td style="text-align: right;"><code>-0.58</code></td>
+<td style="text-align: right;"><code>-0.01</code></td>
+<td style="text-align: right;"><code>+0.02</code></td>
+<td style="text-align: right;"><strong><code>+0.15</code></strong></td>
+</tr>
+<tr>
+<td><strong>Mean Rank (1 = best)</strong></td>
+<td style="text-align: right;"><code>6.33</code></td>
+<td style="text-align: right;"><code>5.33</code></td>
+<td style="text-align: right;"><code>6.22</code></td>
+<td style="text-align: right;"><code>4.89</code></td>
+<td style="text-align: right;"><code>8.56</code></td>
+<td style="text-align: right;"><code>7.00</code></td>
+<td style="text-align: right;"><code>7.67</code></td>
+<td style="text-align: right;"><code>7.00</code></td>
+<td style="text-align: right;"><code>8.67</code></td>
+<td style="text-align: right;"><code>5.67</code></td>
+<td style="text-align: right;"><code>6.00</code></td>
+<td style="text-align: right;"><strong><code>4.67</code></strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="paired-gain-vs-logistic-regression-delta-pm-textse-in-percentage-points">Paired Gain vs. Logistic Regression (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mo>±</mo><mtext mathvariant="normal">SE</mtext></mrow><annotation encoding="application/x-tex">\Delta \pm \text{SE}</annotation></semantics></math> in percentage points)</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th style="text-align: right;"><code>logreg_bal</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>pair_log</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><code>softrank_kl</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Breast Cancer</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.02</mn><mo>±</mo><mn>0.03</mn></mrow><annotation encoding="application/x-tex">-0.02 \pm 0.03</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.04</mn><mo>±</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">-0.04 \pm 0.05</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.24</mn><mo>±</mo><mn>0.09</mn></mrow><annotation encoding="application/x-tex">-0.24 \pm 0.09</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.07</mn><mo>±</mo><mn>0.04</mn></mrow><annotation encoding="application/x-tex">-0.07 \pm 0.04</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.29</mn><mo>±</mo><mn>0.11</mn></mrow><annotation encoding="application/x-tex">-0.29 \pm 0.11</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.19</mn><mo>±</mo><mn>0.07</mn></mrow><annotation encoding="application/x-tex">-0.19 \pm 0.07</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.04</mn><mo>±</mo><mn>0.02</mn></mrow><annotation encoding="application/x-tex">-0.04 \pm 0.02</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Ionosphere</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.08</mn><mo>±</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">+0.08 \pm 0.10</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.61</mn><mo>±</mo><mn>0.21</mn></mrow><annotation encoding="application/x-tex">-0.61 \pm 0.21</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.71</mn><mo>±</mo><mn>0.47</mn></mrow><annotation encoding="application/x-tex">-0.71 \pm 0.47</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.40</mn><mo>±</mo><mn>0.11</mn></mrow><annotation encoding="application/x-tex">+0.40 \pm 0.11</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.71</mn><mo>±</mo><mn>0.42</mn></mrow><annotation encoding="application/x-tex">-0.71 \pm 0.42</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.53</mn><mo>±</mo><mn>0.47</mn></mrow><annotation encoding="application/x-tex">-1.53 \pm 0.47</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.31</mn><mo>±</mo><mn>0.26</mn></mrow><annotation encoding="application/x-tex">-0.31 \pm 0.26</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Pima Diabetes</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.04</mn><mo>±</mo><mn>0.09</mn></mrow><annotation encoding="application/x-tex">-0.04 \pm 0.09</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.08</mn><mo>±</mo><mn>0.09</mn></mrow><annotation encoding="application/x-tex">+0.08 \pm 0.09</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.01</mn><mo>±</mo><mn>0.08</mn></mrow><annotation encoding="application/x-tex">+0.01 \pm 0.08</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.08</mn><mo>±</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">-0.08 \pm 0.10</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.04</mn><mo>±</mo><mn>0.13</mn></mrow><annotation encoding="application/x-tex">+0.04 \pm 0.13</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.07</mn><mo>±</mo><mn>0.12</mn></mrow><annotation encoding="application/x-tex">-0.07 \pm 0.12</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.01</mn><mo>±</mo><mn>0.12</mn></mrow><annotation encoding="application/x-tex">-0.01 \pm 0.12</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Blood Transfusion</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.03</mn><mo>±</mo><mn>0.11</mn></mrow><annotation encoding="application/x-tex">+0.03 \pm 0.11</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.14</mn><mo>±</mo><mn>0.08</mn></mrow><annotation encoding="application/x-tex">+0.14 \pm 0.08</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.00</mn><mo>±</mo><mn>0.12</mn></mrow><annotation encoding="application/x-tex">+0.00 \pm 0.12</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.09</mn><mo>±</mo><mn>0.09</mn></mrow><annotation encoding="application/x-tex">+0.09 \pm 0.09</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.02</mn><mo>±</mo><mn>0.17</mn></mrow><annotation encoding="application/x-tex">-0.02 \pm 0.17</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.13</mn><mo>±</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">+0.13 \pm 0.10</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.16</mn><mo>±</mo><mn>0.09</mn></mrow><annotation encoding="application/x-tex">+0.16 \pm 0.09</annotation></semantics></math></strong></td>
+</tr>
+<tr>
+<td>German Credit</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.07</mn><mo>±</mo><mn>0.07</mn></mrow><annotation encoding="application/x-tex">+0.07 \pm 0.07</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.01</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">+0.01 \pm 0.06</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.09</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">+0.09 \pm 0.06</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.06</mn><mo>±</mo><mn>0.07</mn></mrow><annotation encoding="application/x-tex">-0.06 \pm 0.07</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.07</mn><mo>±</mo><mn>0.18</mn></mrow><annotation encoding="application/x-tex">+0.07 \pm 0.18</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.36</mn><mo>±</mo><mn>0.16</mn></mrow><annotation encoding="application/x-tex">-0.36 \pm 0.16</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.00</mn><mo>±</mo><mn>0.07</mn></mrow><annotation encoding="application/x-tex">+0.00 \pm 0.07</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>PC1 Defects (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6.9</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">6.9\%</annotation></semantics></math>)</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.89</mn><mo>±</mo><mn>0.82</mn></mrow><annotation encoding="application/x-tex">+0.89 \pm 0.82</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.11</mn><mo>±</mo><mn>1.00</mn></mrow><annotation encoding="application/x-tex">+0.11 \pm 1.00</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.21</mn><mo>±</mo><mn>0.62</mn></mrow><annotation encoding="application/x-tex">-0.21 \pm 0.62</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.94</mn><mo>±</mo><mn>0.86</mn></mrow><annotation encoding="application/x-tex">+0.94 \pm 0.86</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.24</mn><mo>±</mo><mn>1.22</mn></mrow><annotation encoding="application/x-tex">-0.24 \pm 1.22</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.97</mn><mo>±</mo><mn>1.06</mn></mrow><annotation encoding="application/x-tex">+0.97 \pm 1.06</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.69</mn><mo>±</mo><mn>1.06</mn></mrow><annotation encoding="application/x-tex">+0.69 \pm 1.06</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Spambase (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>4601</mn></mrow><annotation encoding="application/x-tex">n=4601</annotation></semantics></math>)</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.03</mn><mo>±</mo><mn>0.01</mn></mrow><annotation encoding="application/x-tex">+0.03 \pm 0.01</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.07</mn><mo>±</mo><mn>0.08</mn></mrow><annotation encoding="application/x-tex">+0.07 \pm 0.08</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.86</mn><mo>±</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">-1.86 \pm 0.15</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.13</mn><mo>±</mo><mn>0.02</mn></mrow><annotation encoding="application/x-tex">-0.13 \pm 0.02</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.13</mn><mo>±</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">+0.13 \pm 0.05</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.07</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">+0.07 \pm 0.06</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.09</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">+0.09 \pm 0.06</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Phoneme (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>5404</mn></mrow><annotation encoding="application/x-tex">n=5404</annotation></semantics></math>)</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.06</mn><mo>±</mo><mn>0.01</mn></mrow><annotation encoding="application/x-tex">-0.06 \pm 0.01</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.05</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">-0.05 \pm 0.06</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.06</mn><mo>±</mo><mn>0.02</mn></mrow><annotation encoding="application/x-tex">-0.06 \pm 0.02</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.07</mn><mo>±</mo><mn>0.01</mn></mrow><annotation encoding="application/x-tex">-0.07 \pm 0.01</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.11</mn><mo>±</mo><mn>0.04</mn></mrow><annotation encoding="application/x-tex">+0.11 \pm 0.04</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.10</mn><mo>±</mo><mn>0.06</mn></mrow><annotation encoding="application/x-tex">+0.10 \pm 0.06</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.09</mn><mo>±</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">+0.09 \pm 0.05</annotation></semantics></math></td>
+</tr>
+<tr>
+<td>Mammography (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">2.3\%</annotation></semantics></math>)</td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.32</mn><mo>±</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">+0.32 \pm 0.15</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.93</mn><mo>±</mo><mn>0.33</mn></mrow><annotation encoding="application/x-tex">+0.93 \pm 0.33</annotation></semantics></math></td>
+<td style="text-align: right;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.10</mn><mo>±</mo><mn>0.32</mn></mrow><annotation encoding="application/x-tex">+1.10 \pm 0.32</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.39</mn><mo>±</mo><mn>0.28</mn></mrow><annotation encoding="application/x-tex">+0.39 \pm 0.28</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.84</mn><mo>±</mo><mn>0.35</mn></mrow><annotation encoding="application/x-tex">+0.84 \pm 0.35</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.04</mn><mo>±</mo><mn>0.33</mn></mrow><annotation encoding="application/x-tex">+1.04 \pm 0.33</annotation></semantics></math></td>
+<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.66</mn><mo>±</mo><mn>0.38</mn></mrow><annotation encoding="application/x-tex">+0.66 \pm 0.38</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<h2 id="validation-of-synthetic-predictions-on-real-data">Validation of Synthetic Predictions on Real Data</h2>
+<p>Every single mechanism identified in Iterations 01–03 transfers directly to real-world tabular data:</p>
+<ol type="1">
+<li><strong>Large-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>, nonlinear / heavy-tailed regimes (<code>Spambase</code>, <code>Phoneme</code>, <code>Mammography</code>) favor Blondel's <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math> <code>SoftRank</code> and direct AUC:</strong>
+<ul>
+<li>On <code>Spambase</code> (heavy-tailed word frequencies with extreme outliers), quadratic losses <code>brier_lin</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.96</mn></mrow><annotation encoding="application/x-tex">-1.96</annotation></semantics></math> pp) and <code>pair_sq</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.86</mn></mrow><annotation encoding="application/x-tex">-1.86</annotation></semantics></math> pp) collapse, convex pairwise surrogates underperform <code>logreg</code>, and <strong>Blondel <code>softrank_l2</code> takes #1</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>97.22</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">97.22\%</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.13</mn><mo>±</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">+0.13 \pm 0.05</annotation></semantics></math> pp over <code>logreg</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.26</mn></mrow><annotation encoding="application/x-tex">+0.26</annotation></semantics></math> pp over <code>pair_log</code>).</li>
+<li>On <code>Phoneme</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>5404</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">n=5404, d=5</annotation></semantics></math>, strongly nonlinear acoustic boundary), <strong>all three bounded direct ROC-AUC methods</strong> (<code>softrank_l2</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>81.40</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">81.40\%</annotation></semantics></math>, <code>softrank_kl</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>81.39</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">81.39\%</annotation></semantics></math>, <code>smooth_auc</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>81.38</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">81.38\%</annotation></semantics></math>) beat every proper scoring rule (<code>logreg</code>, <code>logreg_bal</code>, <code>brier_sig</code>, <code>brier_sig_bal</code>) and every convex pairwise surrogate.</li>
+<li>On <code>Mammography</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>11183</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">n=11183, d=6</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2.3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">2.3\%</annotation></semantics></math> positive), <strong><code>pair_sq</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.10</mn><mo>±</mo><mn>0.32</mn></mrow><annotation encoding="application/x-tex">+1.10 \pm 0.32</annotation></semantics></math> pp) and Blondel <code>softrank_kl</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.04</mn><mo>±</mo><mn>0.33</mn></mrow><annotation encoding="application/x-tex">+1.04 \pm 0.33</annotation></semantics></math> pp)</strong> beat unweighted <code>logreg</code> by over <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> percentage point — and beat even class-balanced <code>logreg_bal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>92.00</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">92.00\%</annotation></semantics></math>) by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.72</mn><mtext mathvariant="normal">–</mtext><mn>0.78</mn></mrow><annotation encoding="application/x-tex">+0.72\text{--}0.78</annotation></semantics></math> pp!</li>
+</ul></li>
+<li><strong>Imbalanced heavy-tailed defects (<code>PC1</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>6.9</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">6.9\%</annotation></semantics></math> positive):</strong> Blondel <code>softrank_kl</code> achieves #1 (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>83.40</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">83.40\%</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.97</mn></mrow><annotation encoding="application/x-tex">+0.97</annotation></semantics></math> pp vs <code>logreg</code>), while unweighted <code>brier_sig</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>2.09</mn></mrow><annotation encoding="application/x-tex">-2.09</annotation></semantics></math> pp), <code>brier_lin</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.79</mn></mrow><annotation encoding="application/x-tex">-1.79</annotation></semantics></math> pp), and Blondel's unweighted <code>fy_rank</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.83</mn></mrow><annotation encoding="application/x-tex">-1.83</annotation></semantics></math> pp) fail in lockstep.</li>
+<li><strong>Small-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>, high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">d/n</annotation></semantics></math> or near-separable regimes (<code>Breast Cancer</code>, <code>Ionosphere</code>) still favor convex losses:</strong> <code>logreg</code> wins clean <code>Breast Cancer</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>99.52</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">99.52\%</annotation></semantics></math>) and convex <code>pair_log</code> wins high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">d/n</annotation></semantics></math> <code>Ionosphere</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>91.02</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">91.02\%</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.40</mn><mo>±</mo><mn>0.11</mn></mrow><annotation encoding="application/x-tex">+0.40 \pm 0.11</annotation></semantics></math> pp), while non-convex <code>softrank_l2/kl</code> and <code>brier_sig</code> suffer extra estimation variance when <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><mi>n</mi><mo>≈</mo><mn>0.1</mn></mrow><annotation encoding="application/x-tex">d/n \approx 0.1</annotation></semantics></math>.</li>
+<li><strong>Best all-around ranks across all 9 datasets:</strong> <code>smooth_auc</code> (rank <code>4.67</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.15</mn></mrow><annotation encoding="application/x-tex">+0.15</annotation></semantics></math> pp), <code>brier_sig_bal</code> (rank <code>4.89</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.07</mn></mrow><annotation encoding="application/x-tex">+0.07</annotation></semantics></math> pp), <code>logreg_bal</code> (rank <code>5.33</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.14</mn></mrow><annotation encoding="application/x-tex">+0.14</annotation></semantics></math> pp), and Blondel <code>softrank_l2</code> (rank <code>5.67</code>, #1 on both <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>≈</mo><mn>5000</mn></mrow><annotation encoding="application/x-tex">n \approx 5000</annotation></semantics></math> datasets and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math> scalable).</li>
+</ol>
+
+</main>
+</body>
+</html>

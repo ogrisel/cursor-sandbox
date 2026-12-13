@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>01-synthetic-landscape</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-01-synthetic-landscape--direct-linear-roc-auc-vs-strictly-proper-scoring-rules">Iteration 01: Synthetic Landscape — Direct Linear ROC-AUC vs. Strictly Proper Scoring Rules</h1>
+<h2 id="objective-and-setup">Objective and Setup</h2>
+<p>We compare <strong>11 linear binary classification methods</strong> grouped into four mathematical families across <strong>10 synthetic regimes</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d = 10</annotation></semantics></math>, 12 independent random seeds per scenario, evaluated on a fixed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mtext mathvariant="normal">test</mtext></msub><mo>=</mo><mn>20</mn><mo>,</mo><mn>000</mn></mrow><annotation encoding="application/x-tex">n_{\text{test}} = 20{,}000</annotation></semantics></math> independent test set). Every method standardizes features strictly on the training fold and selects its <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> penalty <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>2</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\alpha \in [10^{-4}, 10^{2}]</annotation></semantics></math> (13 log-spaced values) via 3-fold stratified cross-validation maximizing validation ROC-AUC. Non-convex direct AUC methods use descending-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>α</mi><annotation encoding="application/x-tex">\alpha</annotation></semantics></math> homotopy continuation warm-started from convex and rank-based reference directions.</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Method</th>
+<th>Objective (standardized <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mi>i</mi></msub><mo>=</mo><msubsup><mi>x</mi><mi>i</mi><mi>⊤</mi></msubsup><mi>w</mi></mrow><annotation encoding="application/x-tex">s_i = x_i^\top w</annotation></semantics></math>)</th>
+<th>Complexity / step</th>
+<th>Convex?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strictly proper (univariate)</td>
+<td><code>logreg</code></td>
+<td>Unweighted log-loss <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>y</mi><mi>i</mi></msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">-\frac{1}{n}\sum [y_i \log\sigma(s_i+b) + (1-y_i)\log(1-\sigma(s_i+b))]</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Strictly proper (univariate)</td>
+<td><code>logreg_bal</code></td>
+<td>Class-balanced log-loss (inverse class frequency weights; Kotlowski et al. 2011)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Strictly proper (univariate)</td>
+<td><code>brier_sig</code></td>
+<td>Unweighted Sigmoid-Brier <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\frac{1}{n}\sum (y_i - \sigma(s_i+b))^2</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd)</annotation></semantics></math></td>
+<td>No (bounded)</td>
+</tr>
+<tr>
+<td>Strictly proper (univariate)</td>
+<td><code>brier_lin</code></td>
+<td>Unweighted Linear Brier / Ridge <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mi>n</mi></mfrac><mo>∑</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><mi>b</mi><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\frac{1}{n}\sum (y_i - s_i - b)^2</annotation></semantics></math></td>
+<td>Closed form <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><msup><mi>d</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd^2)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Convex pairwise AUC</td>
+<td><code>pair_sq</code></td>
+<td>Pairwise squared AUC <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\frac{1}{n_1 n_0}\sum (1-(s_i-s_j))^2</annotation></semantics></math> (Ying et al. 2016)</td>
+<td>Closed form <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><msup><mi>d</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd^2)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Convex pairwise AUC</td>
+<td><code>pair_sqhinge</code></td>
+<td>Pairwise squared-hinge <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>−</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\frac{1}{n_1 n_0}\sum \max(0, 1-(s_i-s_j))^2</annotation></semantics></math> (L2-RankSVM)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n + nd)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Convex pairwise AUC</td>
+<td><code>pair_log</code></td>
+<td>Pairwise logistic <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mi>−</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\frac{1}{n_1 n_0}\sum \log(1 + e^{-(s_i-s_j)})</annotation></semantics></math> (RankNet / cAUROC)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0 + nd)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Blondel permutahedron</td>
+<td><code>fy_rank</code></td>
+<td>Convex Fenchel-Young loss on rank permutahedron <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒫</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>ρ</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{P}(\tilde{\rho})</annotation></semantics></math> (Blondel 2019/2020)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n + nd)</annotation></semantics></math></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Blondel permutahedron</td>
+<td><code>softrank_l2</code></td>
+<td>Direct SoftRank-AUC via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> PAV projection onto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒫</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>ρ</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{P}(\tilde{\rho})</annotation></semantics></math> (Blondel et al. 2020)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n + nd)</annotation></semantics></math></td>
+<td>No (bounded)</td>
+</tr>
+<tr>
+<td>Blondel permutahedron</td>
+<td><code>softrank_kl</code></td>
+<td>Direct SoftRank-AUC via KL PAV projection onto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>𝒫</mi><mo stretchy="false" form="prefix">(</mo><mover><mi>ρ</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{P}(\tilde{\rho})</annotation></semantics></math> (Blondel et al. 2020)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n + nd)</annotation></semantics></math></td>
+<td>No (bounded)</td>
+</tr>
+<tr>
+<td>Direct smooth pairwise</td>
+<td><code>smooth_auc</code></td>
+<td>Direct Sigmoid-smoothed AUC <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>−</mo><mfrac><mn>1</mn><mrow><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><mo>∑</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">1 - \frac{1}{n_1 n_0}\sum \sigma(s_i - s_j)</annotation></semantics></math> (Ma &amp; Huang 2005)</td>
+<td>Exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo>+</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0 + nd)</annotation></semantics></math></td>
+<td>No (bounded)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="main-results">Main Results</h2>
+<p><img src="delta_heatmap.svg" alt="Delta heatmap of test ROC-AUC vs Logistic Regression" /></p>
+<p>Mean test ROC-AUC (%) across 12 seeds (parentheses show oracle linear ceiling when known analytically):</p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th style="text-align: right;"><code>logreg</code></th>
+<th style="text-align: right;"><code>logreg_bal</code></th>
+<th style="text-align: right;"><code>brier_sig</code></th>
+<th style="text-align: right;"><code>brier_lin</code></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>pair_sqhinge</code></th>
+<th style="text-align: right;"><code>pair_log</code></th>
+<th style="text-align: right;"><code>fy_rank</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><code>softrank_kl</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+<th style="text-align: right;">Oracle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Well-specified (bal)</td>
+<td style="text-align: right;">79.73</td>
+<td style="text-align: right;"><strong>79.75</strong></td>
+<td style="text-align: right;">79.73</td>
+<td style="text-align: right;">79.73</td>
+<td style="text-align: right;">79.73</td>
+<td style="text-align: right;">79.74</td>
+<td style="text-align: right;">79.72</td>
+<td style="text-align: right;">79.74</td>
+<td style="text-align: right;">79.73</td>
+<td style="text-align: right;">79.66</td>
+<td style="text-align: right;">79.69</td>
+<td style="text-align: right;">80.56</td>
+</tr>
+<tr>
+<td>2. Well-specified (5% pos)</td>
+<td style="text-align: right;"><strong>82.37</strong></td>
+<td style="text-align: right;">82.12</td>
+<td style="text-align: right;">81.54</td>
+<td style="text-align: right;">82.34</td>
+<td style="text-align: right;">82.21</td>
+<td style="text-align: right;">82.15</td>
+<td style="text-align: right;">82.13</td>
+<td style="text-align: right;">82.34</td>
+<td style="text-align: right;">82.11</td>
+<td style="text-align: right;">81.89</td>
+<td style="text-align: right;">82.19</td>
+<td style="text-align: right;">83.60</td>
+</tr>
+<tr>
+<td>3. 20% label flips (Gauss <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</td>
+<td style="text-align: right;">71.78</td>
+<td style="text-align: right;">71.78</td>
+<td style="text-align: right;"><strong>71.91</strong></td>
+<td style="text-align: right;">71.79</td>
+<td style="text-align: right;">71.78</td>
+<td style="text-align: right;">71.78</td>
+<td style="text-align: right;">71.76</td>
+<td style="text-align: right;">71.79</td>
+<td style="text-align: right;">71.84</td>
+<td style="text-align: right;">71.88</td>
+<td style="text-align: right;">71.87</td>
+<td style="text-align: right;">73.08</td>
+</tr>
+<tr>
+<td>4. 15% label flips (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</td>
+<td style="text-align: right;">77.88</td>
+<td style="text-align: right;">77.86</td>
+<td style="text-align: right;"><strong>78.31</strong></td>
+<td style="text-align: right;">77.44</td>
+<td style="text-align: right;">77.40</td>
+<td style="text-align: right;">77.62</td>
+<td style="text-align: right;">77.73</td>
+<td style="text-align: right;">77.55</td>
+<td style="text-align: right;">78.27</td>
+<td style="text-align: right;">78.16</td>
+<td style="text-align: right;">78.29</td>
+<td style="text-align: right;">79.22</td>
+</tr>
+<tr>
+<td>5. Het. QDA (bal)</td>
+<td style="text-align: right;"><strong>82.60</strong></td>
+<td style="text-align: right;"><strong>82.60</strong></td>
+<td style="text-align: right;">82.49</td>
+<td style="text-align: right;"><strong>82.60</strong></td>
+<td style="text-align: right;">82.59</td>
+<td style="text-align: right;"><strong>82.60</strong></td>
+<td style="text-align: right;"><strong>82.60</strong></td>
+<td style="text-align: right;">82.59</td>
+<td style="text-align: right;">82.47</td>
+<td style="text-align: right;">82.35</td>
+<td style="text-align: right;">82.43</td>
+<td style="text-align: right;">83.15</td>
+</tr>
+<tr>
+<td>6. Het. QDA (10% pos)</td>
+<td style="text-align: right;">79.01</td>
+<td style="text-align: right;"><strong>81.70</strong></td>
+<td style="text-align: right;">68.32</td>
+<td style="text-align: right;">76.19</td>
+<td style="text-align: right;">81.66</td>
+<td style="text-align: right;">81.69</td>
+<td style="text-align: right;">81.68</td>
+<td style="text-align: right;">76.17</td>
+<td style="text-align: right;">81.56</td>
+<td style="text-align: right;">81.45</td>
+<td style="text-align: right;">81.46</td>
+<td style="text-align: right;">82.63</td>
+</tr>
+<tr>
+<td>7. Het. probit (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>X</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\sigma(X)</annotation></semantics></math>, imbal)</td>
+<td style="text-align: right;">85.56</td>
+<td style="text-align: right;">85.68</td>
+<td style="text-align: right;">85.39</td>
+<td style="text-align: right;">85.56</td>
+<td style="text-align: right;">85.66</td>
+<td style="text-align: right;">85.67</td>
+<td style="text-align: right;">85.66</td>
+<td style="text-align: right;">85.57</td>
+<td style="text-align: right;">85.71</td>
+<td style="text-align: right;">85.62</td>
+<td style="text-align: right;"><strong>85.72</strong></td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>8. Link misspec (skewed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</td>
+<td style="text-align: right;">84.45</td>
+<td style="text-align: right;">84.54</td>
+<td style="text-align: right;"><strong>84.63</strong></td>
+<td style="text-align: right;">84.27</td>
+<td style="text-align: right;">84.20</td>
+<td style="text-align: right;">84.38</td>
+<td style="text-align: right;">84.41</td>
+<td style="text-align: right;">84.29</td>
+<td style="text-align: right;">84.51</td>
+<td style="text-align: right;">84.46</td>
+<td style="text-align: right;">84.56</td>
+<td style="text-align: right;">85.40</td>
+</tr>
+<tr>
+<td>9. Nonlinear quadratic (20% pos)</td>
+<td style="text-align: right;">78.69</td>
+<td style="text-align: right;">79.08</td>
+<td style="text-align: right;">77.89</td>
+<td style="text-align: right;">78.16</td>
+<td style="text-align: right;">78.99</td>
+<td style="text-align: right;"><strong>79.13</strong></td>
+<td style="text-align: right;">79.08</td>
+<td style="text-align: right;">78.16</td>
+<td style="text-align: right;">78.85</td>
+<td style="text-align: right;">78.72</td>
+<td style="text-align: right;">78.91</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>10. High-leverage minority (15%)*</td>
+<td style="text-align: right;">67.09</td>
+<td style="text-align: right;">67.10</td>
+<td style="text-align: right;"><strong>67.15</strong></td>
+<td style="text-align: right;">67.06</td>
+<td style="text-align: right;">67.07</td>
+<td style="text-align: right;">67.07</td>
+<td style="text-align: right;">67.08</td>
+<td style="text-align: right;">67.07</td>
+<td style="text-align: right;">67.14</td>
+<td style="text-align: right;">66.98</td>
+<td style="text-align: right;">67.14</td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+<p><em>*Diagnostic note on Scenario 10: the 15% minority subpopulation had a clean orthogonal direction allowing all methods to partially separate it; when the minority subpopulation is smaller (8%) with leverage <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>5.0</mn><annotation encoding="application/x-tex">5.0</annotation></semantics></math> and weaker orthogonal separation, all convex losses collapse by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>13.7</mn></mrow><annotation encoding="application/x-tex">-13.7</annotation></semantics></math> pp (to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>64.1</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">64.1\%</annotation></semantics></math>) while bounded non-convex direct AUC (<code>softrank_kl</code>, <code>softrank_l2</code>, <code>smooth_auc</code>) hits the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>77.8</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">77.8\%</annotation></semantics></math> oracle ceiling. We sweep this systematically in Iteration 02.</em></p>
+<h2 id="key-findings">Key Findings</h2>
+<ol type="1">
+<li><strong>Well-specified logistic models favor MLE (<code>logreg</code>).</strong> On balanced well-specified data all 11 methods tie within <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.07</mn><annotation encoding="application/x-tex">0.07</annotation></semantics></math> pp. Under 5% class imbalance (<code>well_spec_imbal</code>), unweighted <code>logreg</code> is #1 (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>82.37</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">82.37\%</annotation></semantics></math>), beating balanced log-loss (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.25</mn></mrow><annotation encoding="application/x-tex">-0.25</annotation></semantics></math> pp), pairwise surrogates (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.16</mn></mrow><annotation encoding="application/x-tex">-0.16</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.24</mn></mrow><annotation encoding="application/x-tex">-0.24</annotation></semantics></math> pp), and Blondel SoftRank (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.27</mn></mrow><annotation encoding="application/x-tex">-0.27</annotation></semantics></math> to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.48</mn></mrow><annotation encoding="application/x-tex">-0.48</annotation></semantics></math> pp) because MLE achieves the Cramér-Rao variance lower bound when the model is correctly specified.</li>
+<li><strong>Class-conditional heteroscedasticity + imbalance (<code>het_qda_imbal</code>) produces a massive <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>2.69</mn></mrow><annotation encoding="application/x-tex">+2.69</annotation></semantics></math> pp gain over unweighted <code>logreg</code> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>13.38</mn></mrow><annotation encoding="application/x-tex">+13.38</annotation></semantics></math> pp over unweighted <code>brier_sig</code>.</strong> Because the exact linear ROC-AUC optimum for two Gaussians is <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>w</mi><mo>*</mo></msup><mo>∝</mo><mo stretchy="false" form="prefix">(</mo><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">w^* \propto (\Sigma_1 + \Sigma_0)^{-1}(\mu_1 - \mu_0)</annotation></semantics></math>, unweighted OLS/Brier uses <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>π</mi><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\pi \Sigma_1 + (1-\pi)\Sigma_0)^{-1}(\mu_1 - \mu_0)</annotation></semantics></math> and ignores <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\Sigma_1</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>76.19</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">76.19\%</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>2.82</mn></mrow><annotation encoding="application/x-tex">-2.82</annotation></semantics></math> pp), while unweighted Sigmoid-Brier collapses to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>68.32</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">68.32\%</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>10.69</mn></mrow><annotation encoding="application/x-tex">-10.69</annotation></semantics></math> pp). Every balanced/pairwise method (<code>logreg_bal</code>, <code>pair_sq</code>, <code>pair_sqhinge</code>, <code>pair_log</code>, <code>softrank_l2/kl</code>, <code>smooth_auc</code>) recovers <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>81.45</mn><mtext mathvariant="normal">–</mtext><mn>81.70</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">81.45\text{--}81.70\%</annotation></semantics></math>.</li>
+<li><strong>Hidden failure mode of convex Blondel Fenchel-Young (<code>fy_rank</code>) under class imbalance.</strong> Across every imbalanced scenario, <code>fy_rank</code> tracks unweighted <code>brier_lin</code> to within <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.02</mn><annotation encoding="application/x-tex">0.02</annotation></semantics></math> pp (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>76.17</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">76.17\%</annotation></semantics></math> vs <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>76.19</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">76.19\%</annotation></semantics></math> on <code>het_qda_imbal</code>; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>78.16</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">78.16\%</annotation></semantics></math> vs <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>78.16</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">78.16\%</annotation></semantics></math> on <code>nonlinear_quad</code>). Algebraically, its target <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>r</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\bar{r}(y)</annotation></semantics></math> is an affine function of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math> weighted by raw sample counts <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mn>1</mn></msub><mo>,</mo><msub><mi>n</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">n_1, n_0</annotation></semantics></math>, so its within-class Gini spread penalty scales as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>n</mi><mn>0</mn><mn>2</mn></msubsup><annotation encoding="application/x-tex">n_0^2</annotation></semantics></math> vs <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msubsup><mi>n</mi><mn>1</mn><mn>2</mn></msubsup><annotation encoding="application/x-tex">n_1^2</annotation></semantics></math>.</li>
+<li><strong>Heavy-tailed features + aleatoric label flips (<code>label_flip_t3</code>) expose EVERY convex surrogate — including convex pairwise AUC!</strong> All convex methods (<code>logreg</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>77.88</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">77.88\%</annotation></semantics></math>, <code>pair_log</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>77.73</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">77.73\%</annotation></semantics></math>, <code>pair_sqhinge</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>77.62</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">77.62\%</annotation></semantics></math>, <code>pair_sq</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>77.40</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">77.40\%</annotation></semantics></math>) are degraded by unbounded loss on flipped high-leverage points, while <strong>bounded non-convex losses</strong> (<code>brier_sig</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>78.31</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">78.31\%</annotation></semantics></math>, <code>smooth_auc</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>78.29</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">78.29\%</annotation></semantics></math>, Blondel <code>softrank_l2</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>78.27</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">78.27\%</annotation></semantics></math>) gain <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.40</mn><mtext mathvariant="normal">–</mtext><mn>0.43</mn></mrow><annotation encoding="application/x-tex">+0.40\text{--}0.43</annotation></semantics></math> pp over <code>logreg</code> and up to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.91</mn></mrow><annotation encoding="application/x-tex">+0.91</annotation></semantics></math> pp over <code>pair_sq</code>.</li>
+<li><strong>Next hypothesis (Iteration 02):</strong> Pilot diagnostics revealed that adding class-balancing to Sigmoid-Brier (<code>brier_sig_bal</code>) fixes its <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>10.7</mn></mrow><annotation encoding="application/x-tex">-10.7</annotation></semantics></math> pp imbalance collapse while keeping its boundedness, yet 2D geometry checks showed <code>brier_sig_bal</code> still suffers single-threshold rotation bias under asymmetric heteroscedasticity. In Iteration 02 we add <code>brier_sig_bal</code> as a 12th baseline and run targeted sweeps over sample size <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>, dimensionality <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>, flip rate <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>, heteroscedasticity, link misspecification (elliptical vs skewed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>), and high-leverage misspecified subpopulations.</li>
+</ol>
+
+</main>
+</body>
+</html>
