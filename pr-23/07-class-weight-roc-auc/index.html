@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>07-class-weight-roc-auc</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-07--using-class_weight-to-improve-roc-auc-across-linear-feature-engineered-and-hgbdt-models">Iteration 07 — Using <code>class_weight</code> to Improve ROC-AUC across Linear, Feature-Engineered, and HGBDT Models</h1>
+<h2 id="motivation">Motivation</h2>
+<p><code>class_weight="balanced"</code> is one of the most widely recommended heuristics for imbalanced binary classification, yet ROC-AUC is invariant to strictly monotone score shifts. In theory:</p>
+<ul>
+<li>For a <strong>correctly specified</strong> probabilistic model, reweighting positives by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ω</mi><annotation encoding="application/x-tex">\omega</annotation></semantics></math> shifts the population Bayes log-odds by a constant <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>ω</mi></mrow><annotation encoding="application/x-tex">\log\omega</annotation></semantics></math>, leaving population ROC-AUC unchanged while <strong>increasing finite-sample variance</strong> (shrinking effective sample size <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mtext mathvariant="normal">eff</mtext></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mo>∑</mo><msub><mi>w</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mi>/</mi><mo>∑</mo><msubsup><mi>w</mi><mi>i</mi><mn>2</mn></msubsup></mrow><annotation encoding="application/x-tex">n_{\text{eff}} = (\sum w_i)^2 / \sum w_i^2</annotation></semantics></math>).</li>
+<li>For a <strong>misspecified</strong> model, reweighting changes <em>which</em> linear hyperplane or tree splits minimize the weighted surrogate loss — most explicitly for <code>RidgeClassifier</code>, where <code>class_weight="balanced"</code> converts unweighted <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mi>π</mi><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\pi\Sigma_1 + (1-\pi)\Sigma_0)^{-1}(\mu_1-\mu_0)</annotation></semantics></math> into the exact Gaussian linear ROC-AUC maximizer <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>+</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup><mo stretchy="false" form="prefix">(</mo><msub><mi>μ</mi><mn>1</mn></msub><mo>−</mo><msub><mi>μ</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\Sigma_1 + \Sigma_0)^{-1}(\mu_1-\mu_0)</annotation></semantics></math>.</li>
+</ul>
+<p>This iteration systematically tests when <code>class_weight</code> helps or hurts ROC-AUC across <strong>7 model families</strong> (<code>LogisticRegression</code> and <code>RidgeClassifier</code>, raw and with <code>SplineTransformer</code> or <code>Nystroem</code> RBF features, plus shallow and deep <code>HistGradientBoostingClassifier</code>), across <strong>6 synthetic regimes</strong>, a <strong>prevalence sweep (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>50</mn><mi>%</mi><mo>→</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">50\% \to 2\%</annotation></semantics></math>)</strong>, <strong>10 real-world imbalanced OpenML datasets</strong>, and an <strong>HGBDT mechanism ablation</strong>.</p>
+<h2 id="experimental-protocol">Experimental Protocol</h2>
+<p>To compare class weights continuously across datasets with different prevalences <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>, we parameterize positive-class weight via exponent <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math>: <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><msub><mi>w</mi><mn>1</mn></msub><msub><mi>w</mi><mn>0</mn></msub></mfrac><mo>=</mo><msup><mrow><mo stretchy="true" form="prefix">(</mo><mfrac><mrow><mn>1</mn><mo>−</mo><mi>π</mi></mrow><mi>π</mi></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mi>γ</mi></msup><mo>,</mo><mspace width="2.0em"></mspace><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>w</mi><mn>0</mn></msub><mo>+</mo><mi>π</mi><msub><mi>w</mi><mn>1</mn></msub><mo>=</mo><mn>1</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">\frac{w_1}{w_0} = \left(\frac{1-\pi}{\pi}\right)^\gamma, \qquad (1-\pi)w_0 + \pi w_1 = 1.</annotation></semantics></math></p>
+<ul>
+<li><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.0</mn></mrow><annotation encoding="application/x-tex">\gamma = 0.0</annotation></semantics></math>: unweighted (<code>class_weight=None</code>).</li>
+<li><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma = 0.5</annotation></semantics></math>: square-root balanced (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>w</mi><mn>1</mn></msub><mi>/</mi><msub><mi>w</mi><mn>0</mn></msub><mo>=</mo><msqrt><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mi>π</mi></mrow></msqrt></mrow><annotation encoding="application/x-tex">w_1 / w_0 = \sqrt{(1-\pi)/\pi}</annotation></semantics></math>).</li>
+<li><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>1.0</mn></mrow><annotation encoding="application/x-tex">\gamma = 1.0</annotation></semantics></math>: exact <code>class_weight="balanced"</code>.</li>
+<li><strong>CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math></strong>: selects <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.0</mn><mo>,</mo><mn>0.25</mn><mo>,</mo><mn>0.5</mn><mo>,</mo><mn>0.75</mn><mo>,</mo><mn>1.0</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\gamma \in \{0.0, 0.25, 0.5, 0.75, 1.0\}</annotation></semantics></math> jointly with regularization on inner 3-fold stratified CV for ROC-AUC.</li>
+</ul>
+<p>Crucially, regularization (<code>alpha</code> for <code>LogisticRegression</code> and <code>RidgeClassifier</code>, <code>(alpha, gamma)</code> for <code>Nystroem</code>, and <code>l2_regularization</code> + ROC-AUC early stopping for <code>HistGradientBoostingClassifier</code>) is tuned separately by inner CV for <strong>every <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math></strong> so weighting effects are not confounded by an uncalibrated regularization shift.</p>
+<hr />
+<h2 id="part-a-synthetic-regimes--continuous-gamma-sweep-5-seeds">Part A: Synthetic Regimes × Continuous <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math> Sweep (5 Seeds)</h2>
+<p><img src="class_weight_synthetic_sweeps.svg" alt="Synthetic class_weight gamma sweep" /></p>
+<h3 id="test-roc-auc-change-vs-unweighted-delta--textaucgamma---textauc0-in-pp">Test ROC-AUC Change vs. Unweighted (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mo>=</mo><mtext mathvariant="normal">AUC</mtext><mo stretchy="false" form="prefix">(</mo><mi>γ</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mtext mathvariant="normal">AUC</mtext><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Delta = \text{AUC}(\gamma) - \text{AUC}(0)</annotation></semantics></math>, in pp)</h3>
+<table>
+<thead>
+<tr>
+<th>Synthetic Regime</th>
+<th style="text-align: right;"><code>LogReg (raw)</code> bal / √</th>
+<th style="text-align: right;"><code>Ridge (raw)</code> bal / √</th>
+<th style="text-align: right;"><code>LogReg+Spline</code> bal / √</th>
+<th style="text-align: right;"><code>Ridge+Spline</code> bal / √</th>
+<th style="text-align: right;"><code>LogReg+Nystroem</code> bal / √</th>
+<th style="text-align: right;"><code>HGB (4 leaves)</code> bal / √</th>
+<th style="text-align: right;"><code>HGB (31 leaves)</code> bal / √</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>well_spec_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=5\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">-0.30 / -0.04</td>
+<td style="text-align: right;">-0.13 / +0.02</td>
+<td style="text-align: right;">-1.25 / -0.10</td>
+<td style="text-align: right;">-1.11 / -0.04</td>
+<td style="text-align: right;">-0.28 / +0.06</td>
+<td style="text-align: right;">+0.32 / +0.90</td>
+<td style="text-align: right;">-0.72 / -0.24</td>
+</tr>
+<tr>
+<td><code>well_spec_small_n</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>400</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">n=400, d=20</annotation></semantics></math>)</td>
+<td style="text-align: right;"><strong>-1.64</strong> / -0.61</td>
+<td style="text-align: right;"><strong>-3.78</strong> / -1.50</td>
+<td style="text-align: right;">-0.64 / -0.37</td>
+<td style="text-align: right;">-0.72 / +0.12</td>
+<td style="text-align: right;">-1.76 / -0.97</td>
+<td style="text-align: right;">-2.72 / -1.38</td>
+<td style="text-align: right;">-0.75 / +0.28</td>
+</tr>
+<tr>
+<td><code>het_qda_pi05</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi mathvariant="normal">Σ</mi><mn>1</mn></msub><mo>≠</mo><msub><mi mathvariant="normal">Σ</mi><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\Sigma_1 \neq \Sigma_0</annotation></semantics></math>)</td>
+<td style="text-align: right;"><strong>+3.56</strong> / +2.30</td>
+<td style="text-align: right;"><strong>+6.81</strong> / +4.01</td>
+<td style="text-align: right;"><strong>-0.84</strong> / -0.36</td>
+<td style="text-align: right;"><strong>+1.37</strong> / +1.24</td>
+<td style="text-align: right;">-0.34 / +0.05</td>
+<td style="text-align: right;">-0.31 / -0.18</td>
+<td style="text-align: right;"><strong>-0.97</strong> / -0.39</td>
+</tr>
+<tr>
+<td><code>skewed_link_pi10</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>≈</mo><mn>10</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi\approx 10\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">-0.26 / -0.05</td>
+<td style="text-align: right;">+0.08 / +0.18</td>
+<td style="text-align: right;">-0.78 / -0.04</td>
+<td style="text-align: right;">-0.77 / +0.19</td>
+<td style="text-align: right;">-0.33 / -0.16</td>
+<td style="text-align: right;">-1.23 / -0.76</td>
+<td style="text-align: right;">-0.20 / -0.09</td>
+</tr>
+<tr>
+<td><code>quad_imbal_pi03</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>3</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi=3\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">+0.00 / -0.00</td>
+<td style="text-align: right;">-0.02 / -0.01</td>
+<td style="text-align: right;">-0.12 / -0.01</td>
+<td style="text-align: right;">-0.04 / +0.06</td>
+<td style="text-align: right;">-0.04 / -0.01</td>
+<td style="text-align: right;">-0.20 / -0.11</td>
+<td style="text-align: right;">-0.41 / -0.42</td>
+</tr>
+<tr>
+<td><code>asym_noise_t3</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>≈</mo><mn>10</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi\approx 10\%</annotation></semantics></math>)</td>
+<td style="text-align: right;">+0.01 / +0.10</td>
+<td style="text-align: right;">-0.02 / +0.07</td>
+<td style="text-align: right;">-0.24 / +0.08</td>
+<td style="text-align: right;">-0.08 / +0.28</td>
+<td style="text-align: right;">-0.50 / -0.07</td>
+<td style="text-align: right;">+0.12 / +0.16</td>
+<td style="text-align: right;">-0.36 / +0.11</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key takeaway from Part A:</strong> <code>class_weight="balanced"</code> behaves strictly as a <strong>misspecification-correction device</strong>. On <code>het_qda_pi05</code>, it boosts raw <code>Ridge</code> by <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>6.81</mn></mrow><annotation encoding="application/x-tex">+6.81</annotation></semantics></math> pp</strong> and raw <code>LogReg</code> by <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>3.56</mn></mrow><annotation encoding="application/x-tex">+3.56</annotation></semantics></math> pp</strong>, and still boosts <code>Ridge + Spline</code> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1.37</mn></mrow><annotation encoding="application/x-tex">+1.37</annotation></semantics></math> pp (because MSE on <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{0,1\}</annotation></semantics></math> targets remains imbalance-distorted even in spline space). Yet once <code>LogReg + Spline</code> (<code>95.00%</code> unweighted), <code>LogReg + Nystroem</code>, or <code>HGB</code> removes the geometric misspecification, <code>balanced</code> <strong>flips negative</strong> (<code>-0.31</code> to <code>-0.97 pp</code>). Under small-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>/high-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math> well-specified data (<code>well_spec_small_n</code>, ~20 positives), <code>balanced</code> degrades every single model by <code>-0.64</code> to <code>-3.78 pp</code>.</p>
+<hr />
+<h2 id="part-b-prevalence-sweep-pi-50-to-2">Part B: Prevalence Sweep (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>:</mo><mn>50</mn><mi>%</mi><mo>→</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi: 50\% \to 2\%</annotation></semantics></math>)</h2>
+<p><img src="class_weight_prevalence_sweep.svg" alt="Prevalence sweep of class_weight balanced minus unweighted" /></p>
+<p>On <code>het_qda</code>, the <code>balanced − unweighted</code> gap widens monotonically as prevalence drops from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>50</mn><mi>%</mi><mo>→</mo><mn>5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">50\% \to 5\%</annotation></semantics></math> (<code>ridge_raw</code>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>→</mo><mi>+</mi><mn>2.17</mn><mo>→</mo><mi>+</mi><mn>5.07</mn><mo>→</mo><mi>+</mi><mn>7.25</mn></mrow><annotation encoding="application/x-tex">0 \to +2.17 \to +5.07 \to +7.25</annotation></semantics></math> pp; <code>logreg_raw</code>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>→</mo><mi>+</mi><mn>0.88</mn><mo>→</mo><mi>+</mi><mn>2.60</mn><mo>→</mo><mi>+</mi><mn>4.09</mn></mrow><annotation encoding="application/x-tex">0 \to +0.88 \to +2.60 \to +4.09</annotation></semantics></math> pp), then slightly tapers at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi = 2\%</annotation></semantics></math> (<code>+5.79</code> / <code>+3.68</code> pp) as tiny positive counts (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mn>1</mn></msub><mo>=</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">n_1 = 30</annotation></semantics></math>) raise variance. Meanwhile, <code>hgb_shallow</code> and <code>hgb_deep</code> degrade monotonically down to <strong><code>-2.50 pp</code> and <code>-2.47 pp</code> at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>2</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi = 2\%</annotation></semantics></math></strong>! On <code>quad_nl</code>, raw linear models peak at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>=</mo><mn>10</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi = 10\%</annotation></semantics></math> (<code>ridge_raw +1.10 pp</code>, <code>logreg_raw +0.60 pp</code>) while flexible models (<code>logreg_nystroem</code>, <code>hgb_deep</code>) are flat to negative across all prevalences.</p>
+<hr />
+<h2 id="part-c-real-world-imbalanced-tabular-datasets-10-openml-datasets-5-fold-cv">Part C: Real-World Imbalanced Tabular Datasets (10 OpenML Datasets, 5-Fold CV)</h2>
+<p><img src="class_weight_real_heatmap.svg" alt="Real-world imbalanced tabular class_weight heatmap" /></p>
+<h3 id="summary-across-all-10-openml-datasets-pi-in-23-349-mean-delta-vs-unweighted-in-pp--winloss-counts-at-delta--005-pp">Summary Across All 10 OpenML Datasets (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>2.3</mn><mi>%</mi><mo>,</mo><mn>34.9</mn><mi>%</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\pi \in [2.3\%, 34.9\%]</annotation></semantics></math>, Mean <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. Unweighted in pp &amp; Win/Loss Counts at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi mathvariant="normal">Δ</mi><mo stretchy="false" form="prefix">|</mo><mo>&gt;</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">|\Delta| &gt; 0.05</annotation></semantics></math> pp)</h3>
+<table>
+<thead>
+<tr>
+<th>Weighting Strategy</th>
+<th style="text-align: right;"><code>LogReg (raw)</code></th>
+<th style="text-align: right;"><code>Ridge (raw)</code></th>
+<th style="text-align: right;"><code>LogReg+Spline</code></th>
+<th style="text-align: right;"><code>Ridge+Spline</code></th>
+<th style="text-align: right;"><code>LogReg+Nystroem</code></th>
+<th style="text-align: right;"><code>HGB (4 leaves)</code></th>
+<th style="text-align: right;"><code>HGB (31 leaves)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Exact <code>balanced</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>1.0</mn></mrow><annotation encoding="application/x-tex">\gamma=1.0</annotation></semantics></math>)</strong></td>
+<td style="text-align: right;">+0.13 (5W/2L)</td>
+<td style="text-align: right;"><strong>+0.47 (8W/1L)</strong></td>
+<td style="text-align: right;">-0.12 (3W/5L)</td>
+<td style="text-align: right;"><strong>+0.59 (9W/1L)</strong></td>
+<td style="text-align: right;">-0.19 (2W/7L)</td>
+<td style="text-align: right;">+0.24 (5W/3L)</td>
+<td style="text-align: right;">-0.11 (1W/8L)</td>
+</tr>
+<tr>
+<td><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msqrt><mtext mathvariant="normal">balanced</mtext></msqrt><annotation encoding="application/x-tex">\sqrt{\text{balanced}}</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math>)</strong></td>
+<td style="text-align: right;">+0.01 (4W/2L)</td>
+<td style="text-align: right;"><strong>+0.26 (7W/0L)</strong></td>
+<td style="text-align: right;">+0.04 (4W/3L)</td>
+<td style="text-align: right;"><strong>+0.51 (9W/0L)</strong></td>
+<td style="text-align: right;">-0.13 (1W/6L)</td>
+<td style="text-align: right;"><strong>+0.31 (8W/0L)</strong></td>
+<td style="text-align: right;">+0.03 (4W/5L)</td>
+</tr>
+<tr>
+<td><strong>CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math></strong></td>
+<td style="text-align: right;"><strong>+0.19 (6W/1L)</strong></td>
+<td style="text-align: right;"><strong>+0.52 (7W/0L)</strong></td>
+<td style="text-align: right;">+0.13 (4W/2L)</td>
+<td style="text-align: right;"><strong>+0.52 (9W/1L)</strong></td>
+<td style="text-align: right;">-0.06 (2W/4L)</td>
+<td style="text-align: right;"><strong>+0.32 (6W/2L)</strong></td>
+<td style="text-align: right;">+0.08 (2W/4L)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="notable-per-dataset-highlights-exact-balanced-vs-unweighted-pp">Notable Per-Dataset Highlights (Exact <code>balanced</code> vs. Unweighted, pp)</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>LogReg (raw)</code></th>
+<th style="text-align: right;"><code>Ridge (raw)</code></th>
+<th style="text-align: right;"><code>LogReg+Spline</code></th>
+<th style="text-align: right;"><code>Ridge+Spline</code></th>
+<th style="text-align: right;"><code>LogReg+Nystroem</code></th>
+<th style="text-align: right;"><code>HGB (4 leaves)</code></th>
+<th style="text-align: right;"><code>HGB (31 leaves)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Mammography</code> (2.3%)</td>
+<td style="text-align: right;">+0.30</td>
+<td style="text-align: right;"><strong>+1.96</strong></td>
+<td style="text-align: right;">-0.04</td>
+<td style="text-align: right;"><strong>+0.84</strong></td>
+<td style="text-align: right;">-0.41</td>
+<td style="text-align: right;">-0.21</td>
+<td style="text-align: right;">-0.33</td>
+</tr>
+<tr>
+<td><code>Wilt</code> (5.4%)</td>
+<td style="text-align: right;">+0.21</td>
+<td style="text-align: right;">+0.15</td>
+<td style="text-align: right;">-0.03</td>
+<td style="text-align: right;">+0.35</td>
+<td style="text-align: right;">-0.03</td>
+<td style="text-align: right;"><strong>+0.88</strong></td>
+<td style="text-align: right;">-0.23</td>
+</tr>
+<tr>
+<td><code>Sick</code> (6.1%)</td>
+<td style="text-align: right;">+0.36</td>
+<td style="text-align: right;">+0.12</td>
+<td style="text-align: right;"><strong>+0.90</strong></td>
+<td style="text-align: right;"><strong>+1.48</strong></td>
+<td style="text-align: right;">+0.12</td>
+<td style="text-align: right;">-0.08</td>
+<td style="text-align: right;">-0.26</td>
+</tr>
+<tr>
+<td><code>Ozone-8hr</code> (6.3%, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>72</mn></mrow><annotation encoding="application/x-tex">d=72</annotation></semantics></math>)</td>
+<td style="text-align: right;">-0.03</td>
+<td style="text-align: right;"><strong>+0.50</strong></td>
+<td style="text-align: right;">-0.51</td>
+<td style="text-align: right;">-0.13</td>
+<td style="text-align: right;">-0.43</td>
+<td style="text-align: right;"><strong>+0.78</strong></td>
+<td style="text-align: right;">-0.14</td>
+</tr>
+<tr>
+<td><code>PC1</code> (6.9%)</td>
+<td style="text-align: right;"><strong>+0.51</strong></td>
+<td style="text-align: right;"><strong>+1.17</strong></td>
+<td style="text-align: right;">-1.58</td>
+<td style="text-align: right;"><strong>+1.73</strong></td>
+<td style="text-align: right;">-0.47</td>
+<td style="text-align: right;">-0.32</td>
+<td style="text-align: right;"><strong>+1.28</strong></td>
+</tr>
+<tr>
+<td><code>KC1</code> (15.5%)</td>
+<td style="text-align: right;">+0.17</td>
+<td style="text-align: right;">+0.26</td>
+<td style="text-align: right;">-0.08</td>
+<td style="text-align: right;">+0.42</td>
+<td style="text-align: right;">-0.11</td>
+<td style="text-align: right;">+0.20</td>
+<td style="text-align: right;">-0.71</td>
+</tr>
+<tr>
+<td><code>Blood Transfusion</code> (23.8%)</td>
+<td style="text-align: right;">-0.00</td>
+<td style="text-align: right;">+0.35</td>
+<td style="text-align: right;">+0.17</td>
+<td style="text-align: right;"><strong>+0.72</strong></td>
+<td style="text-align: right;">-0.46</td>
+<td style="text-align: right;"><strong>+0.90</strong></td>
+<td style="text-align: right;">-0.48</td>
+</tr>
+<tr>
+<td><code>Phoneme</code> (29.3%)</td>
+<td style="text-align: right;">-0.07</td>
+<td style="text-align: right;">-0.09</td>
+<td style="text-align: right;">-0.06</td>
+<td style="text-align: right;">+0.38</td>
+<td style="text-align: right;">-0.05</td>
+<td style="text-align: right;">+0.04</td>
+<td style="text-align: right;">+0.01</td>
+</tr>
+<tr>
+<td><code>German Credit</code> (30.0%)</td>
+<td style="text-align: right;">-0.04</td>
+<td style="text-align: right;">+0.22</td>
+<td style="text-align: right;">-0.06</td>
+<td style="text-align: right;">+0.09</td>
+<td style="text-align: right;">+0.07</td>
+<td style="text-align: right;">+0.21</td>
+<td style="text-align: right;">-0.10</td>
+</tr>
+<tr>
+<td><code>Pima Diabetes</code> (34.9%)</td>
+<td style="text-align: right;">-0.06</td>
+<td style="text-align: right;">+0.01</td>
+<td style="text-align: right;">+0.07</td>
+<td style="text-align: right;">+0.06</td>
+<td style="text-align: right;">-0.09</td>
+<td style="text-align: right;">+0.02</td>
+<td style="text-align: right;">-0.15</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key patterns on real-world data:</strong></p>
+<ol type="1">
+<li><strong><code>RidgeClassifier</code> (raw AND spline) is the clearest beneficiary of <code>class_weight="balanced"</code>:</strong> <code>ridge_raw</code> wins 8/10 (<code>+0.47 pp</code> mean, <code>+1.96 pp</code> on <code>Mammography</code>, <code>+1.17 pp</code> on <code>PC1</code>) and <code>ridge_spline</code> wins 9/10 (<code>+0.59 pp</code> mean, <code>+1.73 pp</code> on <code>PC1</code>, <code>+1.48 pp</code> on <code>Sick</code>). Even with spline features, least-squares MSE on binary targets still suffers imbalance covariance skew.</li>
+<li><strong>Raw <code>LogisticRegression</code> gains modestly on strongly imbalanced datasets (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>≤</mo><mn>15.5</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi \le 15.5\%</annotation></semantics></math>):</strong> wins on 5 of the 6 most imbalanced datasets (<code>+0.17</code> to <code>+0.51 pp</code>), but is flat/slightly negative once <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>≥</mo><mn>24</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi \ge 24\%</annotation></semantics></math>. Once nonlinear features are added (<code>LogReg + Spline</code> or <code>LogReg + Nystroem</code>), exact <code>balanced</code> becomes net negative (<code>-0.12</code> and <code>-0.19 pp</code>).</li>
+<li><strong>Sharp shallow-vs-deep split for <code>HistGradientBoostingClassifier</code>:</strong>
+<ul>
+<li><strong>Deep HGB (31 leaves):</strong> Exact <code>balanced</code> loses on <strong>8 of 10 datasets</strong> (<code>-0.11 pp</code> mean, up to <code>-0.71 pp</code> on <code>KC1</code>).</li>
+<li><strong>Shallow HGB (4 leaves, <code>max_depth=2</code>):</strong> Because shallow trees are capacity-constrained, <strong>square-root balancing (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math>)</strong> wins <strong>8 of 10 datasets with 0 losses</strong> (<code>+0.31 pp</code> mean, up to <code>+0.82 pp</code> on <code>PC1</code> and <code>+0.76 pp</code> on <code>Wilt</code>)!</li>
+</ul></li>
+<li><strong>Square-root balancing (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math>) and CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math> eliminate almost all downside:</strong> Across all 10 datasets, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math> yields <strong>zero losses</strong> on <code>ridge_raw</code> (7W/0L), <code>ridge_spline</code> (9W/0L), and <code>hgb_shallow</code> (8W/0L), while CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math> improves mean ROC-AUC on <strong>6 of 7 model families</strong>.</li>
+</ol>
+<hr />
+<h2 id="part-d-hgbdt-mechanism-ablation--out-of-the-box-trap--l2-interaction">Part D: HGBDT Mechanism Ablation — Out-of-the-Box Trap &amp; L2 Interaction</h2>
+<p><img src="class_weight_hgb_ablation.svg" alt="HGBDT class_weight mechanism ablation" /></p>
+<table>
+<thead>
+<tr>
+<th>Dataset (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math>)</th>
+<th style="text-align: right;">Default (<code>L2=0</code>, 100 trees) unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>ES(loss), L2=0</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>ES(AUC), L2=0</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+<th style="text-align: right;"><code>ES(AUC), L2=10</code> unw → bal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Mammography</code> (2.3%)</td>
+<td style="text-align: right;">93.73 → 90.89 (<strong>-2.85</strong>)</td>
+<td style="text-align: right;">94.63 → 92.68 (<strong>-1.95</strong>)</td>
+<td style="text-align: right;">94.35 → 92.83 (<strong>-1.52</strong>)</td>
+<td style="text-align: right;">94.87 → 94.28 (-0.59)</td>
+</tr>
+<tr>
+<td><code>Wilt</code> (5.4%)</td>
+<td style="text-align: right;">98.56 → 98.51 (-0.05)</td>
+<td style="text-align: right;">98.81 → 98.79 (-0.02)</td>
+<td style="text-align: right;">98.50 → 98.26 (-0.24)</td>
+<td style="text-align: right;">99.00 → 98.69 (-0.30)</td>
+</tr>
+<tr>
+<td><code>Sick</code> (6.1%)</td>
+<td style="text-align: right;">99.83 → 99.82 (-0.01)</td>
+<td style="text-align: right;">99.71 → 99.64 (-0.07)</td>
+<td style="text-align: right;">99.63 → 99.40 (-0.22)</td>
+<td style="text-align: right;">99.35 → 99.47 (+0.13)</td>
+</tr>
+<tr>
+<td><code>Ozone-8hr</code> (6.3%)</td>
+<td style="text-align: right;">92.45 → 92.04 (-0.42)</td>
+<td style="text-align: right;">91.34 → 90.20 (-1.14)</td>
+<td style="text-align: right;">91.63 → 91.07 (-0.56)</td>
+<td style="text-align: right;">92.11 → 91.55 (-0.55)</td>
+</tr>
+<tr>
+<td><code>PC1</code> (6.9%)</td>
+<td style="text-align: right;">85.12 → 83.37 (<strong>-1.74</strong>)</td>
+<td style="text-align: right;">82.71 → 83.34 (+0.63)</td>
+<td style="text-align: right;">83.38 → 83.10 (-0.28)</td>
+<td style="text-align: right;">81.47 → 84.66 (<strong>+3.19</strong>)</td>
+</tr>
+<tr>
+<td><code>KC1</code> (15.5%)</td>
+<td style="text-align: right;">77.97 → 76.49 (<strong>-1.47</strong>)</td>
+<td style="text-align: right;">79.95 → 78.51 (-1.45)</td>
+<td style="text-align: right;">79.91 → 78.53 (-1.37)</td>
+<td style="text-align: right;">80.67 → 79.66 (-1.02)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why default <code>HistGradientBoostingClassifier(class_weight="balanced")</code> fails so badly:</strong></p>
+<ol type="1">
+<li><strong>Unregularized positive memorization:</strong> With default <code>l2_regularization=0.0</code> and <code>max_iter=100</code>, upweighting rare positives by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≈</mo><mn>1</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\approx 1/(2\pi)</annotation></semantics></math> (~21× on <code>Mammography</code>) amplifies positive leaf Hessians and causes deep 31-leaf trees to rapidly memorize the tiny positive set, dropping ROC-AUC on <strong>all 6 imbalanced datasets</strong> (<code>-2.85 pp</code> on <code>Mammography</code>, <code>-1.74 pp</code> on <code>PC1</code>, <code>-1.47 pp</code> on <code>KC1</code>).</li>
+<li><strong>Hidden <code>l2_regularization</code> scale interaction:</strong> Because unweighted log-loss has leaf Hessian <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>H</mi><mi>L</mi></msub><mo>≈</mo><msub><mi>n</mi><mi>L</mi></msub><mi>π</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>π</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">H_L \approx n_L \pi(1-\pi)</annotation></semantics></math> whereas balanced log-loss has <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>H</mi><mi>L</mi></msub><mo>≈</mo><mn>0.25</mn><mspace width="0.167em"></mspace><msub><mi>n</mi><mi>L</mi></msub></mrow><annotation encoding="application/x-tex">H_L \approx 0.25\,n_L</annotation></semantics></math>, a fixed large <code>l2_regularization=10.0</code> heavily over-shrinks unweighted HGBDT on small imbalanced datasets (e.g., <code>PC1</code> drops from <code>85.12%</code> to <code>81.47%</code> unweighted, creating an apparent <code>+3.19 pp</code> balanced gain that is mostly reversing unweighted over-shrinkage!). Even with <code>L2=10</code> and ROC-AUC early stopping, unweighted HGBDT still wins 4 of 6 datasets (<code>Mammography</code>, <code>Wilt</code>, <code>Ozone-8hr</code>, <code>KC1</code>).</li>
+</ol>
+<h2 id="practical-recommendations-for-class_weight--roc-auc">Practical Recommendations for <code>class_weight</code> &amp; ROC-AUC</h2>
+<table>
+<thead>
+<tr>
+<th>Model Family</th>
+<th>Default Recommendation for ROC-AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RidgeClassifier</code> (raw or <code>+ SplineTransformer</code>)</td>
+<td><strong>Use <code>class_weight="balanced"</code></strong> (or <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma=0.5</annotation></semantics></math> when <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mn>1</mn></msub><mo>&lt;</mo><mn>50</mn></mrow><annotation encoding="application/x-tex">n_1 &lt; 50</annotation></semantics></math>): mathematically fixes MSE covariance skew and wins 8–9/10 real datasets (<code>+0.5</code> to <code>+2.0 pp</code>).</td>
+</tr>
+<tr>
+<td><code>LogisticRegression</code> (raw)</td>
+<td>Use <strong><code>class_weight="balanced"</code> or CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math></strong> when <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>π</mi><mo>≲</mo><mn>15</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">\pi \lesssim 15\%</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mn>1</mn></msub><mo>≥</mo><mn>50</mn></mrow><annotation encoding="application/x-tex">n_1 \ge 50</annotation></semantics></math>; keep unweighted when well-specified or <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mn>1</mn></msub><annotation encoding="application/x-tex">n_1</annotation></semantics></math> is very small.</td>
+</tr>
+<tr>
+<td><code>LogisticRegression + Spline</code> / <code>+ Nystroem</code></td>
+<td><strong>Keep unweighted (<code>class_weight=None</code>)</strong> by default; nonlinear feature maps remove the misspecification that <code>class_weight</code> compensates for.</td>
+</tr>
+<tr>
+<td><code>HistGradientBoostingClassifier</code> (shallow / GAM-like, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">\le 4</annotation></semantics></math> leaves)</td>
+<td>Try <strong>square-root balanced (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\gamma = 0.5</annotation></semantics></math>)</strong> or CV-tuned <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>γ</mi><annotation encoding="application/x-tex">\gamma</annotation></semantics></math> (<code>8W/0L</code>, <code>+0.31 pp</code> mean).</td>
+</tr>
+<tr>
+<td><code>HistGradientBoostingClassifier</code> (standard, 31 leaves)</td>
+<td><strong>Do NOT blindly set <code>class_weight="balanced"</code></strong> — it hurts 8/10 real datasets and drops up to <code>-2.85 pp</code> with default <code>l2_regularization=0.0</code>. Keep unweighted, tune <code>l2_regularization</code> + ROC-AUC early stopping, and consider bounded <code>brier_sig</code> (Iteration 06) instead.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reproducibility">Reproducibility</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">PYTHONWARNINGS</span><span class="op">=</span>ignore <span class="ex">pixi</span> run python experiments/exp07_class_weight_roc_auc.py</span></code></pre></div>
+<p>Raw outputs: <a href="results.json"><code>results.json</code></a>.</p>
+
+</main>
+</body>
+</html>
