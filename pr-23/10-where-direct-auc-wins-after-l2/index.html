@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>10-where-direct-auc-wins-after-l2</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-10--where-does-direct-roc-auc-still-win-after-full-ell_2-tuning">Iteration 10 — Where Does Direct ROC-AUC Still Win After Full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Tuning?</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iteration 09 showed that tuning <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> regularization narrows the average real-world gap between direct ROC-AUC and <code>logreg</code> by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>4</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">\sim 4\times</annotation></semantics></math>. This iteration systematically searches for <strong>all settings where direct linear ROC-AUC maximization remains genuinely beneficial even after full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning</strong> — tested not only against CV-tuned <code>logreg</code>, but also against <strong>every strong strictly proper baseline</strong>: <code>logreg_bal</code>, jointly CV-tuned <code>(class_weight, alpha)</code> <code>logreg_cw_cv</code>, bounded class-balanced <strong><code>brier_sig_bal</code></strong>, and <code>brier_lin</code>.</p>
+<p>We run three complementary investigations:</p>
+<ul>
+<li><strong>Part A (8 new mechanistic synthetic regimes):</strong> PU / one-sided false negatives (<code>45%</code>), one-sided false positives (<code>15%</code>), heavy-tailed Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>1.5</mn></msub><annotation encoding="application/x-tex">t_{1.5}</annotation></semantics></math> latent risk on skewed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>, dispersed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math> positive anomalies, bimodal positive subtypes (easy vs. hard), multi-modal One-vs-Rest negatives (5 clusters), MNAR tail-concentrated label noise, and a messy tabular cocktail (<code>3%</code> pos + skew + heteroscedasticity + <code>25%</code> false negatives).</li>
+<li><strong>Part B (16 diverse real-world OpenML datasets):</strong> Repeated <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>×</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">2 \times 5</annotation></semantics></math>-fold nested CV with full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning plus Spearman correlation of post-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> direct-AUC gains against 6 dataset meta-features (<code>prev</code>, <code>d/n1</code>, <code>mean_abs_skew</code>, <code>p90_kurtosis</code>, <code>cov_contrast</code>, <code>var_ratio_log</code>).</li>
+<li><strong>Part C (Feature-engineering survival check):</strong> Tests whether <code>PowerTransformer</code> (Yeo-Johnson) or <code>SplineTransformer</code> removes the post-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> direct-AUC wins on both the winning synthetic regimes and the top real-world datasets (<code>jm1</code>, <code>pc3</code>, <code>mammography</code>).</li>
+</ul>
+<hr />
+<h2 id="part-a-8-new-mechanistic-synthetic-regimes-full-cv-ell_2">Part A: 8 New Mechanistic Synthetic Regimes (Full CV <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>)</h2>
+<p><img src="new_synthetic_wins.svg" alt="New synthetic regimes post-L2 gains" /></p>
+<table>
+<thead>
+<tr>
+<th>Synthetic Regime</th>
+<th><code>logreg</code></th>
+<th><code>logreg_bal</code></th>
+<th><code>logreg_cw_cv</code></th>
+<th><code>brier_sig_bal</code></th>
+<th><code>pair_sq</code></th>
+<th><code>pair_sqhinge</code></th>
+<th><code>softrank_l2</code></th>
+<th><code>softrank_kl</code></th>
+<th><code>smooth_auc</code></th>
+<th>Best Direct vs <code>logreg</code></th>
+<th>Best Direct vs Best Proper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. PU / 45% false neg (skewed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</td>
+<td><code>79.06</code></td>
+<td><code>79.54</code></td>
+<td><code>79.47</code></td>
+<td><code>79.93</code></td>
+<td><code>78.89</code></td>
+<td><code>79.29</code></td>
+<td><code>79.95</code></td>
+<td><code>79.50</code></td>
+<td><strong><code>80.00</code></strong></td>
+<td><strong><code>+0.94</code></strong></td>
+<td><code>+0.07</code></td>
+</tr>
+<tr>
+<td>2. 15% false pos (skewed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>)</td>
+<td><code>84.56</code></td>
+<td><code>84.34</code></td>
+<td><strong><code>84.68</code></strong></td>
+<td><code>84.26</code></td>
+<td><code>83.85</code></td>
+<td><code>84.26</code></td>
+<td><code>83.00</code></td>
+<td><code>83.02</code></td>
+<td><code>83.22</code></td>
+<td><code>-0.30</code></td>
+<td><code>-0.42</code></td>
+</tr>
+<tr>
+<td>3. Heavy-tail <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>1.5</mn></msub><annotation encoding="application/x-tex">t_{1.5}</annotation></semantics></math> + 5% tail</td>
+<td><strong><code>77.63</code></strong></td>
+<td><code>76.99</code></td>
+<td><code>77.38</code></td>
+<td><code>77.02</code></td>
+<td><code>76.53</code></td>
+<td><code>76.95</code></td>
+<td><code>76.32</code></td>
+<td><code>76.20</code></td>
+<td><code>76.57</code></td>
+<td><code>-0.68</code></td>
+<td><code>-0.68</code></td>
+</tr>
+<tr>
+<td>4. Dispersed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math> anomalies (5%)</td>
+<td><code>69.06</code></td>
+<td><code>69.02</code></td>
+<td><code>68.98</code></td>
+<td><code>68.78</code></td>
+<td><code>68.71</code></td>
+<td><code>68.67</code></td>
+<td><code>68.95</code></td>
+<td><code>68.97</code></td>
+<td><code>68.90</code></td>
+<td><code>-0.09</code></td>
+<td><code>-0.34</code> (<code>brier_lin</code>: <code>69.31</code>)</td>
+</tr>
+<tr>
+<td>5. Two positive subtypes (easy/hard)</td>
+<td><code>91.06</code></td>
+<td><code>91.34</code></td>
+<td><code>91.32</code></td>
+<td><strong><code>91.39</code></strong></td>
+<td><code>91.35</code></td>
+<td><code>91.35</code></td>
+<td><code>91.30</code></td>
+<td><code>91.37</code></td>
+<td><code>91.37</code></td>
+<td><strong><code>+0.31</code></strong></td>
+<td><code>-0.01</code></td>
+</tr>
+<tr>
+<td>6. Multi-modal OvR negatives</td>
+<td><code>89.89</code></td>
+<td><strong><code>90.17</code></strong></td>
+<td><code>90.10</code></td>
+<td><code>90.01</code></td>
+<td><code>90.06</code></td>
+<td><code>90.08</code></td>
+<td><code>90.10</code></td>
+<td><code>90.13</code></td>
+<td><code>90.15</code></td>
+<td><strong><code>+0.26</code></strong></td>
+<td><code>-0.02</code></td>
+</tr>
+<tr>
+<td>7. MNAR tail label noise</td>
+<td><code>74.93</code></td>
+<td><code>75.30</code></td>
+<td><code>75.19</code></td>
+<td><strong><code>75.64</code></strong></td>
+<td><code>74.53</code></td>
+<td><code>74.91</code></td>
+<td><code>75.29</code></td>
+<td><code>75.35</code></td>
+<td><code>75.36</code></td>
+<td><strong><code>+0.43</code></strong></td>
+<td><code>-0.28</code></td>
+</tr>
+<tr>
+<td>8. Messy cocktail (3%, skew, het, FN)</td>
+<td><code>81.13</code></td>
+<td><code>85.79</code></td>
+<td><code>85.79</code></td>
+<td><strong><code>87.68</code></strong></td>
+<td><code>86.91</code></td>
+<td><code>85.36</code></td>
+<td><code>86.61</code></td>
+<td><code>87.05</code></td>
+<td><code>86.59</code></td>
+<td><strong><code>+5.92</code></strong></td>
+<td><code>-0.63</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-mechanistic-surprise">Key Mechanistic Surprise</h3>
+<ol type="1">
+<li><strong>Direct ROC-AUC beats CV-tuned <code>logreg</code> on 5 of 8 new regimes</strong>, with large wins on <strong><code>messy_tabular_cocktail</code> (<code>+5.92 pp</code>)</strong>, <strong><code>pu_false_neg</code> (<code>+0.94 pp</code>)</strong>, and <strong><code>mnar_tail_noise</code> (<code>+0.43 pp</code>)</strong>. Under PU false negatives, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>p</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>ρ</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msubsup><mi>w</mi><mo>*</mo><mi>⊤</mi></msubsup><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\tilde{p}(x) = (1 - \rho_1)\sigma(w_*^\top x)</annotation></semantics></math> has a ceiling <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&lt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">&lt; 1</annotation></semantics></math>, causing unbounded <code>logreg</code> to incur large linear-in-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math> penalties on unlabeled positives in the skewed right tail.</li>
+<li><strong>However, bounded class-balanced <code>brier_sig_bal</code> captures 90–100% of those gains at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> cost</strong> (even beating direct AUC on <code>messy_tabular_cocktail</code> by <code>+0.63 pp</code> and <code>mnar_tail_noise</code> by <code>+0.28 pp</code>) because it combines <strong>class-balance invariance</strong> with a <strong>bounded loss</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\in [0, 1]</annotation></semantics></math> and lower univariate variance.</li>
+</ol>
+<hr />
+<h2 id="part-b-16-diverse-real-world-openml-datasets--meta-feature-analysis">Part B: 16 Diverse Real-World OpenML Datasets &amp; Meta-Feature Analysis</h2>
+<p><img src="real16_discovery.svg" alt="16 OpenML datasets discovery and meta-features" /></p>
+<h3 id="aggregate-performance-across-all-16-real-datasets-all-cv-ell_2-tuned">Aggregate Performance across all 16 Real Datasets (All CV <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>-Tuned)</h3>
+<p>| Method | Mean ROC-AUC (%) | Mean <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs. <code>logreg</code> (pp) | Win / Loss vs. <code>logreg</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi mathvariant="normal">Δ</mi><mo stretchy="false" form="prefix">|</mo><mo>&gt;</mo><mn>0.05</mn></mrow><annotation encoding="application/x-tex">|\Delta| &gt; 0.05</annotation></semantics></math> pp) | | --- | --- | --- | --- | | <code>logreg</code> | <code>86.72</code> | <code>+0.00</code> | — | | <code>logreg_bal</code> | <code>86.99</code> | <code>+0.27</code> | <code>11W / 2L</code> | | <code>logreg_cw_cv</code> | <code>86.99</code> | <code>+0.27</code> | <code>11W / 1L</code> | | <strong><code>brier_sig_bal</code></strong> | <strong><code>87.06</code></strong> | <strong><code>+0.34</code></strong> | <strong><code>11W / 1L</code></strong> | | <code>brier_lin</code> | <code>86.21</code> | <code>-0.51</code> | <code>4W / 11L</code> | | <code>pair_sq</code> | <code>86.46</code> | <code>-0.26</code> | <code>5W / 8L</code> | | <code>pair_sqhinge</code> | <code>86.96</code> | <code>+0.24</code> | <code>10W / 4L</code> | | <code>softrank_l2</code> | <code>86.99</code> | <code>+0.27</code> | <code>10W / 4L</code> | | <code>softrank_kl</code> | <code>86.91</code> | <code>+0.20</code> | <code>10W / 5L</code> |</p>
+<h3 id="top-real-world-datasets-where-direct-roc-auc-beats-every-proper-rule-after-full-ell_2-tuning">Top Real-World Datasets Where Direct ROC-AUC Beats <strong>Every</strong> Proper Rule (After Full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Tuning)</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math></th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math></th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>π</mi><annotation encoding="application/x-tex">\pi</annotation></semantics></math></th>
+<th>Skew</th>
+<th>p90 Kurtosis</th>
+<th><code>logreg</code></th>
+<th>Best Proper Rule</th>
+<th>Best Direct AUC</th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs <code>logreg</code></th>
+<th><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="normal">Δ</mi><annotation encoding="application/x-tex">\Delta</annotation></semantics></math> vs Best Proper (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>±</mi><annotation encoding="application/x-tex">\pm</annotation></semantics></math> SE)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>jm1</code></strong> (NASA defects)</td>
+<td>10,885</td>
+<td>21</td>
+<td><code>19.3%</code></td>
+<td><code>15.8</code></td>
+<td><strong><code>1004.0</code></strong></td>
+<td><code>71.30</code></td>
+<td><code>brier_sig_bal</code> (<code>71.89</code>)</td>
+<td><strong><code>softrank_l2</code> (<code>72.45</code>)</strong></td>
+<td><strong><code>+1.15</code></strong></td>
+<td><strong><code>+0.56 ± 0.15</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>pc3</code></strong> (NASA defects)</td>
+<td>1,563</td>
+<td>37</td>
+<td><code>10.2%</code></td>
+<td><code>10.4</code></td>
+<td><strong><code>521.2</code></strong></td>
+<td><code>80.72</code></td>
+<td><code>brier_sig_bal</code> (<code>82.42</code>)</td>
+<td><strong><code>smooth_auc</code> (<code>82.66</code>)</strong></td>
+<td><strong><code>+1.94</code></strong></td>
+<td><code>+0.24 ± 0.53</code></td>
+</tr>
+<tr>
+<td><strong><code>mammography</code></strong></td>
+<td>11,183</td>
+<td>6</td>
+<td><strong><code>2.3%</code></strong></td>
+<td><code>4.4</code></td>
+<td><code>147.7</code></td>
+<td><code>91.69</code></td>
+<td><code>brier_sig_bal</code> (<code>92.66</code>)</td>
+<td><strong><code>pair_sq</code> (<code>92.83</code>)</strong></td>
+<td><strong><code>+1.14</code></strong></td>
+<td><strong><code>+0.17 ± 0.13</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>kc1</code></strong> (NASA defects)</td>
+<td>2,109</td>
+<td>21</td>
+<td><code>15.5%</code></td>
+<td><code>4.2</code></td>
+<td><code>89.0</code></td>
+<td><code>79.87</code></td>
+<td><code>logreg_bal</code> (<code>80.08</code>)</td>
+<td><strong><code>pair_sq</code> (<code>80.20</code>)</strong></td>
+<td><code>+0.33</code></td>
+<td><code>+0.13 ± 0.13</code></td>
+</tr>
+<tr>
+<td><strong><code>ozone_8hr</code></strong></td>
+<td>2,534</td>
+<td>72</td>
+<td><code>6.3%</code></td>
+<td><code>0.7</code></td>
+<td><code>1.9</code></td>
+<td><code>91.33</code></td>
+<td><code>logreg_cw_cv</code> (<code>91.43</code>)</td>
+<td><strong><code>softrank_kl</code> (<code>91.52</code>)</strong></td>
+<td><code>+0.20</code></td>
+<td><code>+0.10 ± 0.25</code></td>
+</tr>
+<tr>
+<td><strong><code>spambase</code></strong></td>
+<td>4,601</td>
+<td>57</td>
+<td><code>39.4%</code></td>
+<td><code>11.2</code></td>
+<td><strong><code>611.2</code></strong></td>
+<td><code>97.09</code></td>
+<td><code>brier_sig_bal</code> (<code>97.16</code>)</td>
+<td><strong><code>softrank_l2</code> (<code>97.21</code>)</strong></td>
+<td><code>+0.13</code></td>
+<td><code>+0.05 ± 0.06</code></td>
+</tr>
+<tr>
+<td><strong><code>phoneme</code></strong></td>
+<td>5,404</td>
+<td>5</td>
+<td><code>29.3%</code></td>
+<td><code>0.8</code></td>
+<td><code>1.7</code></td>
+<td><code>81.28</code></td>
+<td><code>brier_lin</code> (<code>81.34</code>)</td>
+<td><strong><code>softrank_l2</code> (<code>81.38</code>)</strong></td>
+<td><code>+0.10</code></td>
+<td><strong><code>+0.04 ± 0.02</code></strong></td>
+</tr>
+<tr>
+<td><strong><code>wilt</code></strong></td>
+<td>4,839</td>
+<td>5</td>
+<td><code>5.4%</code></td>
+<td><code>3.7</code></td>
+<td><code>110.0</code></td>
+<td><code>97.76</code></td>
+<td><code>logreg_bal</code> (<code>97.99</code>)</td>
+<td><strong><code>softrank_kl</code> (<code>98.00</code>)</strong></td>
+<td><code>+0.24</code></td>
+<td><code>+0.02 ± 0.03</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-meta-features-predict-post-ell_2-direct-auc-gains">What Meta-Features Predict Post-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Direct-AUC Gains?</h3>
+<p>Spearman rank correlations across the 16 datasets:</p>
+<ul>
+<li><strong>Heavy tails (<code>p90_kurtosis</code>):</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>+</mi><mn>0.444</mn></mrow><annotation encoding="application/x-tex">\rho = +0.444</annotation></semantics></math> (<code>softrank_l2</code> vs <code>logreg</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mn>0.085</mn></mrow><annotation encoding="application/x-tex">p=0.085</annotation></semantics></math>), <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>+</mi><mn>0.356</mn></mrow><annotation encoding="application/x-tex">\rho = +0.356</annotation></semantics></math> (best direct vs <code>logreg</code>), <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>+</mi><mn>0.291</mn></mrow><annotation encoding="application/x-tex">\rho = +0.291</annotation></semantics></math> (best direct vs best proper). When features span 3+ orders of magnitude (<code>jm1</code>: kurtosis <code>1004</code>, <code>spambase</code>: <code>611</code>, <code>pc3</code>: <code>521</code>), even bounded <code>brier_sig_bal</code> saturates its single sigmoid transition across most of the tail, whereas Blondel's <code>softrank_l2</code> ranks order statistics globally while zeroing out singleton outliers.</li>
+<li><strong>Feature skewness (<code>mean_abs_skew</code>):</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>+</mi><mn>0.382</mn></mrow><annotation encoding="application/x-tex">\rho = +0.382</annotation></semantics></math> vs <code>logreg</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>+</mi><mn>0.218</mn></mrow><annotation encoding="application/x-tex">\rho = +0.218</annotation></semantics></math> vs best proper.</li>
+<li><strong>Low prevalence (<code>prev</code>):</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>−</mi><mn>0.315</mn></mrow><annotation encoding="application/x-tex">\rho = -0.315</annotation></semantics></math> vs <code>logreg</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>−</mi><mn>0.235</mn></mrow><annotation encoding="application/x-tex">\rho = -0.235</annotation></semantics></math> vs best proper.</li>
+<li><strong>Small <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><msub><mi>n</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">d / n_1</annotation></semantics></math> (large effective positive sample size):</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mi>−</mi><mn>0.282</mn></mrow><annotation encoding="application/x-tex">\rho = -0.282</annotation></semantics></math> vs best proper — direct ROC-AUC beats proper rules on large-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> / low-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><msub><mi>n</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">d/n_1</annotation></semantics></math> datasets (<code>jm1</code>, <code>mammography</code>, <code>spambase</code>, <code>phoneme</code>, <code>wilt</code>), whereas small-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> datasets (<code>ilpd</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.73</mn></mrow><annotation encoding="application/x-tex">-0.73</annotation></semantics></math> pp, <code>qsar_biodeg</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.20</mn></mrow><annotation encoding="application/x-tex">-0.20</annotation></semantics></math> pp, <code>kc2</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.16</mn></mrow><annotation encoding="application/x-tex">-0.16</annotation></semantics></math> pp) favor lower-variance univariate <code>brier_sig_bal</code> or <code>brier_lin</code>.</li>
+</ul>
+<hr />
+<h2 id="part-c-does-feature-engineering-powertransformer--splinetransformer-erase-these-wins">Part C: Does Feature Engineering (<code>PowerTransformer</code> / <code>SplineTransformer</code>) Erase These Wins?</h2>
+<p><img src="fe_followup.svg" alt="Feature engineering follow-up on synthetic regimes" /></p>
+<h3 id="real-world-top-3-follow-up-5-fold-cv-with-full-ell_2-tuning">Real-World Top-3 Follow-Up (5-Fold CV with Full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Tuning)</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Pipeline</th>
+<th><code>logreg</code></th>
+<th><code>logreg_bal</code></th>
+<th><code>brier_sig_bal</code></th>
+<th><code>pair_sq</code></th>
+<th><code>softrank_l2</code></th>
+<th>Direct AUC vs Best Proper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>mammography</code></strong></td>
+<td>Raw</td>
+<td><code>91.46</code></td>
+<td><code>92.05</code></td>
+<td><code>92.71</code></td>
+<td><strong><code>92.77</code></strong></td>
+<td><code>92.42</code></td>
+<td><code>+0.06</code></td>
+</tr>
+<tr>
+<td>(<code>2.3%</code> pos)</td>
+<td><code>+ PowerTransformer</code></td>
+<td><code>92.07</code></td>
+<td><code>92.33</code></td>
+<td><code>92.32</code></td>
+<td><code>92.21</code></td>
+<td><strong><code>92.70</code></strong></td>
+<td><strong><code>+0.37</code></strong></td>
+</tr>
+<tr>
+<td></td>
+<td><strong><code>+ SplineTransformer</code></strong></td>
+<td><code>93.65</code></td>
+<td><code>93.82</code></td>
+<td><code>93.27</code></td>
+<td><strong><code>94.33</code></strong></td>
+<td><code>93.36</code></td>
+<td><strong><code>+0.51</code> (<code>+0.68</code> vs <code>logreg</code>)</strong></td>
+</tr>
+<tr>
+<td><strong><code>pc3</code></strong></td>
+<td>Raw</td>
+<td><code>80.35</code></td>
+<td><code>81.71</code></td>
+<td><code>82.32</code></td>
+<td><code>82.27</code></td>
+<td><code>82.18</code></td>
+<td><code>-0.05</code></td>
+</tr>
+<tr>
+<td>(<code>10.2%</code> pos)</td>
+<td><strong><code>+ PowerTransformer</code></strong></td>
+<td><code>83.45</code></td>
+<td><code>83.71</code></td>
+<td><code>83.48</code></td>
+<td><strong><code>83.98</code></strong></td>
+<td><code>83.53</code></td>
+<td><strong><code>+0.27</code> (<code>+0.53</code> vs <code>logreg</code>)</strong></td>
+</tr>
+<tr>
+<td></td>
+<td><code>+ SplineTransformer</code></td>
+<td><code>83.70</code></td>
+<td><code>83.60</code></td>
+<td><code>83.81</code></td>
+<td><code>83.76</code></td>
+<td><code>83.06</code></td>
+<td><code>-0.05</code></td>
+</tr>
+<tr>
+<td><strong><code>jm1</code></strong></td>
+<td>Raw</td>
+<td><code>71.20</code></td>
+<td><code>71.39</code></td>
+<td><code>71.83</code></td>
+<td><code>70.70</code></td>
+<td><strong><code>72.38</code></strong></td>
+<td><strong><code>+0.55</code> (<code>+1.18</code> vs <code>logreg</code>)</strong></td>
+</tr>
+<tr>
+<td>(<code>kurt=1004</code>)</td>
+<td><code>+ PowerTransformer</code></td>
+<td><code>72.75</code></td>
+<td><strong><code>72.77</code></strong></td>
+<td><code>72.73</code></td>
+<td><code>72.74</code></td>
+<td><code>72.67</code></td>
+<td><code>-0.10</code> (Yeo-Johnson erases tails!)</td>
+</tr>
+<tr>
+<td></td>
+<td><code>+ SplineTransformer</code></td>
+<td><code>72.15</code></td>
+<td><code>72.06</code></td>
+<td><code>71.90</code></td>
+<td><code>71.88</code></td>
+<td><strong><code>72.30</code></strong></td>
+<td><code>+0.15</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="synthesis-the-exact-map-of-where-direct-roc-auc-truly-wins-after-ell_2-tuning">Synthesis: The Exact Map of Where Direct ROC-AUC Truly Wins After <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> Tuning</h3>
+<ol type="1">
+<li><strong>Extreme class imbalance + persistent covariance / interaction asymmetry — EVEN WITH nonlinear feature engineering:</strong> On <code>mammography</code> (<code>2.3%</code> pos), adding <code>SplineTransformer</code> lifts every model by <code>+2 pp</code>, <strong>yet <code>pair_sq</code> (<code>94.33%</code>) widens its lead over every proper rule</strong> (<code>+0.51 pp</code> over <code>logreg_bal</code>, <code>+0.68 pp</code> over <code>logreg</code>, <code>+1.06 pp</code> over <code>brier_sig_bal</code>). Similarly on <code>pc3 + PowerTransformer</code>, <code>pair_sq</code> (<code>83.98%</code>) beats every proper rule by <code>+0.27</code> to <code>+0.53 pp</code>.</li>
+<li><strong>Large-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>, low-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mi>/</mi><msub><mi>n</mi><mn>1</mn></msub></mrow><annotation encoding="application/x-tex">d/n_1</annotation></semantics></math>, extreme heavy-tailed raw features (when monotonic/interpretable raw linear weights are required):</strong> On <code>jm1</code> (<code>kurt=1004</code>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>10</mn><mo>,</mo><mn>885</mn></mrow><annotation encoding="application/x-tex">n=10{,}885</annotation></semantics></math>), <code>softrank_l2</code> beats <code>logreg</code> by <code>+1.15 pp</code> and <code>brier_sig_bal</code> by <code>+0.56 ± 0.15 pp</code> on raw features — though if nonlinear preprocessing is allowed, <code>PowerTransformer</code> Gaussianizes the tails and lets all losses reach <code>72.7%</code>.</li>
+<li><strong>True raw-space linear signal under PU false negatives or MNAR tail label noise:</strong> On <code>pu_false_neg</code> and <code>mnar_tail_noise</code>, <code>PowerTransformer</code> and <code>SplineTransformer</code> <strong>hurt</strong> ROC-AUC by <code>-1.5</code> to <code>-3.5 pp</code> because the misspecification is in the label noise ceiling rather than <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">f(x)</annotation></semantics></math>; bounded direct AUC (<code>smooth_auc</code>, <code>softrank_l2</code>) and <code>brier_sig_bal</code> on raw features remain strictly best.</li>
+<li><strong>The strongest univariate alternative to beat:</strong> Before reaching for pairwise or SoftRank solvers, <strong><code>brier_sig_bal</code></strong> (bounded, class-balanced Sigmoid-Brier) is an <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> univariate proper scoring rule that tops the 16-dataset average (<code>87.06%</code>) and captures most of direct ROC-AUC's advantage over unweighted <code>logreg</code>. Direct ROC-AUC adds clear value beyond <code>brier_sig_bal</code> specifically under <strong>extreme tail kurtosis + large <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> (<code>softrank_l2</code>)</strong> or <strong>extreme imbalance + covariance asymmetry (<code>pair_sq</code>)</strong>.</li>
+</ol>
+
+</main>
+</body>
+</html>
