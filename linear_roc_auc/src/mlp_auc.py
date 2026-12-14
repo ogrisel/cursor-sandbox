@@ -18,6 +18,7 @@ from .models import (
     _pairwise_sqhinge_loss_and_grad,
 )
 from .soft_rank import exact_auc_from_scores, softrank_auc_loss_and_grad
+from .sota_auc_losses import SOTA_OBJECTIVES, sota_score_loss_and_grad
 
 MLP_OBJECTIVES = (
     "logloss",
@@ -29,7 +30,7 @@ MLP_OBJECTIVES = (
     "pair_log",
     "smooth_auc",
     "softrank_l2",
-)
+) + SOTA_OBJECTIVES
 
 
 def mlp_score_loss_and_grad(
@@ -118,6 +119,9 @@ def mlp_score_loss_and_grad(
             eps = max(softrank_eps, 2.5 * std_s)
         return softrank_auc_loss_and_grad(scores, y_f, eps=eps, regularization="l2")
 
+    if objective in SOTA_OBJECTIVES:
+        return sota_score_loss_and_grad(scores, y_f, objective)
+
     raise ValueError(f"Unknown MLP objective: {objective}")
 
 
@@ -138,6 +142,7 @@ class CustomObjectiveMLPClassifier:
         softrank_eps: float = 1.0,
         adaptive_eps: bool = False,
         dropout: float = 0.0,
+        standardize: bool = True,
         random_state: int = 0,
     ) -> None:
         self.objective = objective
@@ -152,6 +157,7 @@ class CustomObjectiveMLPClassifier:
         self.softrank_eps = float(softrank_eps)
         self.adaptive_eps = bool(adaptive_eps)
         self.dropout = float(dropout)
+        self.standardize = bool(standardize)
         self.random_state = int(random_state)
 
         self.weights_: list[np.ndarray] = []
@@ -310,9 +316,13 @@ class CustomObjectiveMLPClassifier:
             X_tr_raw, y_tr = X_arr, y_arr
             X_va_raw, y_va = None, None
 
-        self.mean_ = np.mean(X_tr_raw, axis=0)
-        std = np.std(X_tr_raw, axis=0)
-        self.std_ = np.where(std > 1e-12, std, 1.0)
+        if self.standardize:
+            self.mean_ = np.mean(X_tr_raw, axis=0)
+            std = np.std(X_tr_raw, axis=0)
+            self.std_ = np.where(std > 1e-12, std, 1.0)
+        else:
+            self.mean_ = np.zeros(X_tr_raw.shape[1], dtype=np.float64)
+            self.std_ = np.ones(X_tr_raw.shape[1], dtype=np.float64)
         X_tr = (X_tr_raw - self.mean_) / self.std_
         X_va = (X_va_raw - self.mean_) / self.std_ if X_va_raw is not None else None
 
