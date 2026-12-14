@@ -20,7 +20,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-ASSET_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".json", ".md"}
+ASSET_SUFFIXES = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".json", ".md", ".html", ".ipynb"}
 
 # Bound a single page so a pathological document cannot hang the publisher.
 PANDOC_TIMEOUT_SECONDS = 60

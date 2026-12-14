@@ -1,0 +1,19 @@
+name: Publish linear ROC-AUC experiment report
+
+on:
+  pull_request:
+    paths:
+      - "linear_roc_auc/**"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  pull-requests: write
+
+jobs:
+  report:
+    uses: ogrisel/cursor-sandbox/.github/workflows/publish-report.yml@main
+    with:
+      journal-path: linear_roc_auc/journal
+      site-title: Direct Linear ROC-AUC Optimization vs Proper Scoring Rules
