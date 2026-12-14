@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>17-sota-auc-literature-benchmark</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-17--literature-review-of-direct-roc-auc-optimization--benchmark-of-missing-sota-methods">Iteration 17 — Literature Review of Direct ROC-AUC Optimization &amp; Benchmark of Missing SOTA Methods</h1>
+<h2 id="literature-review-settings--state-of-the-art-methods">Literature Review: Settings &amp; State-of-the-Art Methods</h2>
+<p>A comprehensive review of the ROC-AUC optimization literature — anchored by <strong>Yang &amp; Ying (ACM Computing Surveys, 2022)</strong>, <strong>LibAUC (Yuan et al., ICCV 2021; KDD 2023; v2.0 2026)</strong>, <strong>Xie, Liu, He, Li &amp; Zhou (IEEE TPAMI 2024)</strong>, <strong>Charoenphakdee et al. (ICML 2019)</strong>, <strong>Blondel et al. (ICML 2020)</strong>, and <strong>Li, Jin &amp; Zhou (NeurIPS 2014)</strong> — identifies <strong>six major settings</strong> where direct AUC optimization outperforms cross-entropy / log-loss:</p>
+<ol type="1">
+<li><strong>Severely imbalanced &amp; heteroscedastic classification</strong> (medical imaging — CheXpert, melanoma, mammography — fraud detection, anomaly screening; Yuan et al. ICCV 2021; Yang &amp; Ying 2022) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <em>covered in our Iterations 01–12</em>.</li>
+<li><strong>Weakly supervised learning (Positive-Unlabeled learning, noisy labels, contaminated sets, semi-supervised &amp; multi-instance learning)</strong> (Sakai et al., ICML 2018; Charoenphakdee et al., ICML 2019; Zhu et al., ICML 2023 MIDAM; Xie et al., TPAMI 2024 WSAUC) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <em>partially covered in Iterations 10/16; missing TPAMI 2024 <code>rpAUC</code></em>.</li>
+<li><strong>Low-FPR / High-TPR Partial AUC (<code>pAUC</code>) and Top-of-List Ranking</strong> (cybersecurity, clinical screening, ad ranking where only <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">FPR</mtext><mo>≤</mo><mn>0.05</mn><mtext mathvariant="normal">–</mtext><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\text{FPR} \le 0.05\text{--}0.10</annotation></semantics></math> matters; Li et al., NeurIPS 2014 <code>TopPush</code>; Zhu et al., ICML 2022 <code>SOPA</code>/<code>SOTA</code>; Yao et al., 2022) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <em>not yet evaluated in Iterations 01–16!</em></li>
+<li><strong>Online / streaming and federated imbalanced learning</strong> (where pairwise batches are unavailable and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> min-max primal-dual updates like Ying et al. NeurIPS 2016 <code>SOLAM</code> and Yuan et al. ICCV 2021 <code>PESG</code>/<code>AUC-M</code> avoid <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>n</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n^2)</annotation></semantics></math> memory; Zhang et al. ICML 2024).</li>
+<li><strong>Deep representation learning under class imbalance</strong> (where Yuan et al. ICLR 2022 <code>Compositional DAM</code> alternates cross-entropy representation steps with <code>AUC-M</code> ranking steps, paired with <code>DualSampler</code> balanced mini-batching — independently rediscovered in our Iteration 12!).</li>
+<li><strong>Multi-task listwise conversion / learning-to-rank</strong> via differentiable sorting (<code>SoftSort</code>, Prillo &amp; Eisenschlos 2020; <code>DiffSort</code>, Petersen et al. 2021; Blondel <code>SoftRank</code> 2020).</li>
+</ol>
+<h3 id="audit-of-our-previous-suite--missing-sota-methods-implemented-here">Audit of Our Previous Suite &amp; Missing SOTA Methods Implemented Here</h3>
+<p>Our earlier suite already included <strong>Blondel <code>SoftRank</code> (ICML 2020)</strong>, <strong>exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math> L2-RankSVM (<code>pair_sqhinge</code>)</strong>, <strong>symmetric bounded pairwise sigmoid (<code>smooth_auc</code>, which satisfies Charoenphakdee et al. ICML 2019's noise-immunity symmetry condition <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℓ</mi><mo stretchy="false" form="prefix">(</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mi>ℓ</mi><mo stretchy="false" form="prefix">(</mo><mi>−</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\ell(d) + \ell(-d) = 1</annotation></semantics></math>!)</strong>, and <strong>class-balanced Sigmoid-Brier (<code>brier_sig_bal</code>)</strong>.</p>
+<p>To test whether any major SOTA method from the literature beats them, we implemented and verified exact analytical gradients (<code>src/sota_auc_losses.py</code>, 12 finite-difference unit tests) for <strong>6 missing literature methods</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>New Method</th>
+<th>Citation</th>
+<th>Exact Objective</th>
+<th style="text-align: center;">Complexity</th>
+<th>Target Setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>aucm_sig</code></strong> <em>(LibAUC Margin Loss)</em></td>
+<td>Yuan et al. (ICCV 2021)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>m</mi><mo>−</mo><mo stretchy="false" form="prefix">(</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><mo>−</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\operatorname{Var}(p_1) + \operatorname{Var}(p_0) + \max(0, m - (\bar{p}_1 - \bar{p}_0))^2</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p = \sigma(s)</annotation></semantics></math></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td>Imbalanced deep &amp; linear AUC (mean-shift-invariant cousin of <code>brier_sig_bal</code>!)</td>
+</tr>
+<tr>
+<td><strong><code>aucm_lin</code></strong> <em>(Linear AUC-M)</em></td>
+<td>Yuan et al. (ICCV 2021)</td>
+<td>Same margin hinge applied directly to raw linear scores <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>s</mi><annotation encoding="application/x-tex">s</annotation></semantics></math></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td>Ablates margin hinge vs. sigmoid bounding</td>
+</tr>
+<tr>
+<td><strong><code>rpauc</code></strong> <em>(WSAUC Reversed pAUC)</em></td>
+<td>Xie, Liu, He, Li &amp; Zhou (TPAMI 2024)</td>
+<td>Pairwise logistic on top <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>τ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(1-\tau)</annotation></semantics></math> positives <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>×</mi><annotation encoding="application/x-tex">\times</annotation></semantics></math> bottom <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>τ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(1-\tau)</annotation></semantics></math> negatives (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi><mo>=</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">\tau=0.15</annotation></semantics></math>)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0)</annotation></semantics></math></td>
+<td>Weak supervision: noisy labels, PU, contaminated tails</td>
+</tr>
+<tr>
+<td><strong><code>pauc_top</code></strong> <em>(One-Way pAUC)</em></td>
+<td>Zhu et al. (ICML 2022)</td>
+<td>Pairwise logistic against top-20% highest-scoring negatives</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(\alpha n_1 n_0)</annotation></semantics></math></td>
+<td>Low-FPR screening (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">FPR</mtext><mo>≤</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\text{FPR} \le 0.10</annotation></semantics></math>)</td>
+</tr>
+<tr>
+<td><strong><code>top_push</code></strong> <em>(Smooth TopPush)</em></td>
+<td>Li, Jin &amp; Zhou (NeurIPS 2014)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><msub><mi>n</mi><mn>1</mn></msub></mfrac><msub><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><msub><mi>I</mi><mn>1</mn></msub></mrow></msub><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mi>−</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mrow><mi>LSE</mi><mo>&#8289;</mo></mrow><mi>τ</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\frac{1}{n_1}\sum_{i\in I_1}\log(1 + e^{-(s_i - \operatorname{LSE}_\tau(s_0))})</annotation></semantics></math></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td>Scalable top-of-list precision &amp; low-FPR pAUC</td>
+</tr>
+<tr>
+<td><strong><code>focal_bal</code></strong> <em>(Balanced Focal Loss)</em></td>
+<td>Lin et al. (ICCV 2017)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mo>∑</mo><msub><mi>w</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mrow><mi>t</mi><mo>,</mo><mi>i</mi></mrow></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mrow><mi>t</mi><mo>,</mo><mi>i</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">-\sum w_i (1 - p_{t,i})^2 \log(p_{t,i})</annotation></semantics></math></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+<td>Hard-example-focused deep imbalanced baseline</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Algebraic connection between LibAUC <code>aucm_sig</code> and <code>brier_sig_bal</code>:</strong> Expand <code>brier_sig_bal</code> with <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p = \sigma(s)</annotation></semantics></math>: <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ℒ</mi><mtext mathvariant="normal">BSB</mtext></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo minsize="180%" maxsize="180%" stretchy="true" form="prefix">[</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo>+</mo><msubsup><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn><mn>2</mn></msubsup><mo minsize="180%" maxsize="180%" stretchy="true" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}_{\text{BSB}} = \frac{1}{2}\Bigl[\operatorname{Var}(p_1) + \operatorname{Var}(p_0) + (1 - \bar{p}_1)^2 + \bar{p}_0^2\Bigr]</annotation></semantics></math> Compare with LibAUC's <code>aucm_sig</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">m = 1</annotation></semantics></math>): <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ℒ</mi><mtext mathvariant="normal">AUC-M</mtext></msub><mo>=</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><mo>+</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\mathcal{L}_{\text{AUC-M}} = \operatorname{Var}(p_1) + \operatorname{Var}(p_0) + (1 - \bar{p}_1 + \bar{p}_0)^2</annotation></semantics></math> Both are bounded <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> variance-plus-mean-separation losses on sigmoid probabilities! <code>brier_sig_bal</code> pins <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><mo>→</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\bar{p}_1 \to 1</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn></msub><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\bar{p}_0 \to 0</annotation></semantics></math> individually, whereas <code>aucm_sig</code> is <strong>shift-invariant in the class means</strong>, optimizing only their gap <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><mo>−</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn></msub></mrow><annotation encoding="application/x-tex">\bar{p}_1 - \bar{p}_0</annotation></semantics></math>.</p>
+</blockquote>
+<hr />
+<h2 id="experimental-results">Experimental Results</h2>
+<h3 id="part-a-5-literature-motivated-synthetic-regimes-linear-full-roc-auc--pauc--fpr-le-010">Part A: 5 Literature-Motivated Synthetic Regimes (Linear, Full ROC-AUC &amp; pAUC @ FPR <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\le 0.10</annotation></semantics></math>)</h3>
+<p><img src="sota_literature_synthetic.svg" alt="SOTA direct AUC / pAUC / WSAUC methods across 5 synthetic literature regimes" /></p>
+<table>
+<thead>
+<tr>
+<th>Regime</th>
+<th style="text-align: right;"><code>logreg</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><strong><code>aucm_sig</code> (LibAUC)</strong></th>
+<th style="text-align: right;"><strong><code>rpauc</code> (TPAMI 24)</strong></th>
+<th style="text-align: right;"><strong><code>pauc_top</code></strong></th>
+<th style="text-align: right;"><strong><code>top_push</code></strong></th>
+<th style="text-align: right;"><code>focal_bal</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>low_fpr_decoy_neg</code> (Full / <strong>pAUC</strong>)</td>
+<td style="text-align: right;">97.33 / 89.65</td>
+<td style="text-align: right;">97.32 / 89.64</td>
+<td style="text-align: right;">97.30 / 89.58</td>
+<td style="text-align: right;">97.31 / 89.60</td>
+<td style="text-align: right;">97.18 / 89.20</td>
+<td style="text-align: right;">97.31 / 89.65</td>
+<td style="text-align: right;">97.31 / <strong>89.66</strong></td>
+<td style="text-align: right;">97.32 / 89.62</td>
+</tr>
+<tr>
+<td><code>pu_contaminated</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>=</mo><mn>0.40</mn></mrow><annotation encoding="application/x-tex">c=0.40</annotation></semantics></math>, skewed)</td>
+<td style="text-align: right;">87.22%</td>
+<td style="text-align: right;">87.51%</td>
+<td style="text-align: right;"><strong>87.53%</strong></td>
+<td style="text-align: right;">87.47%</td>
+<td style="text-align: right;">87.07%</td>
+<td style="text-align: right;">84.53%</td>
+<td style="text-align: right;">86.98%</td>
+<td style="text-align: right;">87.40%</td>
+</tr>
+<tr>
+<td><code>label_noise_t3</code> (20% flips + <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math>)</td>
+<td style="text-align: right;">90.50%</td>
+<td style="text-align: right;">90.87%</td>
+<td style="text-align: right;">90.90%</td>
+<td style="text-align: right;">90.89%</td>
+<td style="text-align: right;"><strong>90.98%</strong></td>
+<td style="text-align: right;">76.22%</td>
+<td style="text-align: right;">89.38%</td>
+<td style="text-align: right;"><strong>90.18%</strong></td>
+</tr>
+<tr>
+<td><code>mnar_tail_noise</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><mo>=</mo><mn>0.40</mn></mrow><annotation encoding="application/x-tex">\rho_{\text{tail}}=0.40</annotation></semantics></math>)</td>
+<td style="text-align: right;">83.94%</td>
+<td style="text-align: right;">84.30%</td>
+<td style="text-align: right;">84.32%</td>
+<td style="text-align: right;"><strong>84.34%</strong></td>
+<td style="text-align: right;">84.22%</td>
+<td style="text-align: right;">80.51%</td>
+<td style="text-align: right;">83.52%</td>
+<td style="text-align: right;">83.94%</td>
+</tr>
+<tr>
+<td><code>het_qda_imbal</code> (3% pos)</td>
+<td style="text-align: right;">76.77%</td>
+<td style="text-align: right;"><strong>81.09%</strong></td>
+<td style="text-align: right;">80.99%</td>
+<td style="text-align: right;">80.47%</td>
+<td style="text-align: right;">78.56%</td>
+<td style="text-align: right;">78.80%</td>
+<td style="text-align: right;">78.30%</td>
+<td style="text-align: right;">81.02%</td>
+</tr>
+</tbody>
+</table>
+<p>Key mechanistic findings from Part A:</p>
+<ol type="1">
+<li><strong>Exact duality of <code>rpauc</code> vs. <code>pauc_top</code> under label noise:</strong> On <code>label_noise_t3</code>, <strong>TPAMI 2024 <code>rpauc</code> wins #1 (<code>90.98%</code>)</strong> by trimming the top-15% most-suspect negatives and bottom-15% positives. Conversely, <strong><code>pauc_top</code> collapses (<code>76.22%</code> full AUC, <code>58.10%</code> pAUC)</strong> because under 20% label flips, the top-20% highest-scoring negatives consist almost entirely of <em>mislabeled true positives</em>!</li>
+<li><strong>Focal Loss fails under label noise (<code>90.18%</code> vs. <code>90.50%</code> for <code>logreg</code>):</strong> Because Focal Loss multiplies gradients by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>t</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">(1 - p_t)^2</annotation></semantics></math>, it <em>concentrates</em> training effort on hard mislabeled examples — the exact opposite of bounded ranking losses.</li>
+<li><strong>LibAUC <code>aucm_sig</code> wins #1 on <code>mnar_tail_noise</code> (<code>84.34%</code>)</strong> and matches <code>softrank_l2</code>/<code>brier_sig_bal</code> across every noisy and imbalanced setting at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> cost.</li>
+</ol>
+<hr />
+<h3 id="part-b-8-real-world-openml-datasets-linear-full-roc-auc--pauc--fpr-le-010">Part B: 8 Real-World OpenML Datasets (Linear, Full ROC-AUC &amp; pAUC @ FPR <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\le 0.10</annotation></semantics></math>)</h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: right;">Mean Full AUC (7 ds)</th>
+<th style="text-align: right;">Mean <strong><a href="mailto:pAUC@0.10">pAUC@0.10</a></strong> (7 ds)</th>
+<th style="text-align: right;">Mean Full AUC (all 8 ds incl. <code>jm1</code>)</th>
+<th style="text-align: center;">Cost / Eval</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logreg</code></td>
+<td style="text-align: right;">83.44%</td>
+<td style="text-align: right;">66.81%</td>
+<td style="text-align: right;">83.34%</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><strong><code>brier_sig_bal</code></strong></td>
+<td style="text-align: right;"><strong>84.20%</strong></td>
+<td style="text-align: right;">67.53%</td>
+<td style="text-align: right;"><strong>83.90%</strong></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><strong><code>aucm_sig</code> (LibAUC)</strong></td>
+<td style="text-align: right;"><strong>84.20%</strong></td>
+<td style="text-align: right;">67.39%</td>
+<td style="text-align: right;"><strong>83.89%</strong></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>smooth_auc</code> (sym. sigmoid)</td>
+<td style="text-align: right;">84.10%</td>
+<td style="text-align: right;">67.00%</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><strong>Blondel <code>softrank_l2</code></strong></td>
+<td style="text-align: right;">83.99%</td>
+<td style="text-align: right;">67.47%</td>
+<td style="text-align: right;"><strong>83.86%</strong></td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n\log n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>aucm_lin</code> (raw scores)</td>
+<td style="text-align: right;">83.99%</td>
+<td style="text-align: right;">67.59%</td>
+<td style="text-align: right;">83.39%</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>focal_bal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">\gamma=2</annotation></semantics></math>)</td>
+<td style="text-align: right;">83.72%</td>
+<td style="text-align: right;">66.80%</td>
+<td style="text-align: right;">83.52%</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>top_push</code> (smooth <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math>)</td>
+<td style="text-align: right;">83.17%</td>
+<td style="text-align: right;">67.50%</td>
+<td style="text-align: right;">83.05%</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><code>rpauc</code> (TPAMI 2024, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>τ</mi><mo>=</mo><mn>0.15</mn></mrow><annotation encoding="application/x-tex">\tau=0.15</annotation></semantics></math>)</td>
+<td style="text-align: right;">82.40%</td>
+<td style="text-align: right;">66.07%</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n_1 n_0)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><strong><code>pauc_top</code> (top-20% negs)</strong></td>
+<td style="text-align: right;">79.27%</td>
+<td style="text-align: right;"><strong>67.81%</strong></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>α</mi><msub><mi>n</mi><mn>1</mn></msub><msub><mi>n</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(\alpha n_1 n_0)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table>
+<p><img src="sota_real_and_mlp.svg" alt="Real OpenML linear full AUC, low-FPR pAUC, and 100-epoch MLP memorization" /></p>
+<ul>
+<li><strong>On Full ROC-AUC:</strong> <code>brier_sig_bal</code> (<code>84.20%</code> / <code>83.90%</code>), LibAUC <strong><code>aucm_sig</code></strong> (<code>84.20%</code> / <code>83.89%</code>), and Blondel <strong><code>softrank_l2</code></strong> (<code>83.99%</code> / <code>83.86%</code>) tie at the very top (<code>+0.55–0.76 pp</code> over <code>logreg</code>). Crucially, <code>aucm_sig</code> beats <code>aucm_lin</code> by <code>+0.50 pp</code> across all 8 datasets (<code>jm1</code>: <code>72.12%</code> vs. <code>69.19%</code>), proving that <strong>sigmoid probability squashing is essential</strong> to LibAUC's heavy-tail robustness!</li>
+<li><strong>On Low-FPR Partial AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">FPR</mtext><mo>≤</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\text{FPR} \le 0.10</annotation></semantics></math>):</strong> <strong><code>pauc_top</code> wins #1 (<code>67.81%</code>, <code>+1.00 pp</code> over <code>logreg</code>)</strong>! However, this comes at a <code>-4.9 pp</code> penalty on full AUC. When both full AUC and low-FPR pAUC matter, <code>top_push</code> (<code>+2.64 pp</code> pAUC on <code>pc3</code>, <code>+1.00 pp</code> on <code>pc1</code>) or <code>brier_sig_bal</code> / <code>aucm_sig</code> offer far better overall balance.</li>
+<li><strong>Why <code>rpauc</code> lags on clean real datasets (<code>82.40%</code>):</strong> Fixed 15% trimming discards genuine hard support vectors near the clean decision boundary; <code>rpauc</code> is strictly a specialist for known heavy label contamination.</li>
+</ul>
+<hr />
+<h3 id="part-c-tabular-mlp-64-32-benchmark--100-epoch-label-noise-memorization">Part C: Tabular MLP <code>(64, 32)</code> Benchmark &amp; 100-Epoch Label-Noise Memorization</h3>
+<table>
+<thead>
+<tr>
+<th>MLP Objective</th>
+<th style="text-align: right;">Mean Real AUC (4 ds)</th>
+<th style="text-align: right;">Mean Real <strong><a href="mailto:pAUC@0.10">pAUC@0.10</a></strong> (4 ds)</th>
+<th style="text-align: right;"><code>pc3</code></th>
+<th style="text-align: right;"><code>pc1</code></th>
+<th style="text-align: right;"><code>spambase</code></th>
+<th style="text-align: right;"><code>mammography</code></th>
+<th style="text-align: right;">Synth <code>pu_contam.</code></th>
+<th style="text-align: right;">Synth <code>noise_t3</code></th>
+<th style="text-align: center;">100-ep Mem. (Peak <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Ep100)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logloss</code></td>
+<td style="text-align: right;">89.05%</td>
+<td style="text-align: right;">76.41%</td>
+<td style="text-align: right;">81.98%</td>
+<td style="text-align: right;">81.35%</td>
+<td style="text-align: right;"><strong>98.20%</strong></td>
+<td style="text-align: right;">94.66%</td>
+<td style="text-align: right;">85.78%</td>
+<td style="text-align: right;">88.07%</td>
+<td style="text-align: center;">88.13% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 77.32% (<code>-10.81 pp</code>)</td>
+</tr>
+<tr>
+<td><code>focal_bal</code></td>
+<td style="text-align: right;">89.50%</td>
+<td style="text-align: right;">76.09%</td>
+<td style="text-align: right;">82.14%</td>
+<td style="text-align: right;">82.54%</td>
+<td style="text-align: right;">98.12%</td>
+<td style="text-align: right;">95.20%</td>
+<td style="text-align: right;">85.39%</td>
+<td style="text-align: right;">87.12%</td>
+<td style="text-align: center;">86.88% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 75.77% (<code>-11.12 pp</code>)</td>
+</tr>
+<tr>
+<td><strong><code>brier_sig_bal</code></strong></td>
+<td style="text-align: right;">89.45%</td>
+<td style="text-align: right;">76.64%</td>
+<td style="text-align: right;"><strong>82.64%</strong></td>
+<td style="text-align: right;">81.95%</td>
+<td style="text-align: right;">98.04%</td>
+<td style="text-align: right;">95.15%</td>
+<td style="text-align: right;">85.38%</td>
+<td style="text-align: right;">88.05%</td>
+<td style="text-align: center;">88.48% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 76.16% (<code>-12.32 pp</code>)</td>
+</tr>
+<tr>
+<td><strong><code>aucm_sig</code> (LibAUC)</strong></td>
+<td style="text-align: right;"><strong>89.67%</strong></td>
+<td style="text-align: right;">76.53%</td>
+<td style="text-align: right;">81.65%</td>
+<td style="text-align: right;"><strong>84.53%</strong></td>
+<td style="text-align: right;">97.82%</td>
+<td style="text-align: right;">94.68%</td>
+<td style="text-align: right;">86.63%</td>
+<td style="text-align: right;">88.46%</td>
+<td style="text-align: center;">88.97% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 82.87% (<code>-6.10 pp</code>)</td>
+</tr>
+<tr>
+<td><strong><code>smooth_auc</code></strong></td>
+<td style="text-align: right;">89.31%</td>
+<td style="text-align: right;">76.75%</td>
+<td style="text-align: right;">81.57%</td>
+<td style="text-align: right;">83.68%</td>
+<td style="text-align: right;">98.09%</td>
+<td style="text-align: right;">93.90%</td>
+<td style="text-align: right;"><strong>86.71%</strong></td>
+<td style="text-align: right;"><strong>88.72%</strong></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong>Blondel <code>softrank_l2</code></strong></td>
+<td style="text-align: right;">89.15%</td>
+<td style="text-align: right;">76.31%</td>
+<td style="text-align: right;">82.40%</td>
+<td style="text-align: right;">82.00%</td>
+<td style="text-align: right;">97.98%</td>
+<td style="text-align: right;">94.21%</td>
+<td style="text-align: right;">86.57%</td>
+<td style="text-align: right;">88.34%</td>
+<td style="text-align: center;"><strong>89.52% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 89.33% (<code>-0.19 pp</code>)</strong></td>
+</tr>
+<tr>
+<td><code>rpauc</code> (TPAMI 2024)</td>
+<td style="text-align: right;">87.58%</td>
+<td style="text-align: right;">73.95%</td>
+<td style="text-align: right;">80.81%</td>
+<td style="text-align: right;">80.97%</td>
+<td style="text-align: right;">95.60%</td>
+<td style="text-align: right;">92.94%</td>
+<td style="text-align: right;">86.30%</td>
+<td style="text-align: right;">88.47%</td>
+<td style="text-align: center;">88.59% <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> 87.55% (<code>-1.04 pp</code>)</td>
+</tr>
+<tr>
+<td><strong><code>pauc_top</code></strong></td>
+<td style="text-align: right;">88.10%</td>
+<td style="text-align: right;"><strong>76.98%</strong></td>
+<td style="text-align: right;">78.25%</td>
+<td style="text-align: right;">81.08%</td>
+<td style="text-align: right;">98.07%</td>
+<td style="text-align: right;">95.01%</td>
+<td style="text-align: right;">80.67%</td>
+<td style="text-align: right;">83.23%</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>top_push</code></td>
+<td style="text-align: right;">89.21%</td>
+<td style="text-align: right;">76.29%</td>
+<td style="text-align: right;">81.54%</td>
+<td style="text-align: right;">82.04%</td>
+<td style="text-align: right;">98.00%</td>
+<td style="text-align: right;"><strong>95.25%</strong></td>
+<td style="text-align: right;">85.79%</td>
+<td style="text-align: right;">86.52%</td>
+<td style="text-align: center;">—</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="verdict-are-our-methods-state-of-the-art">Verdict: Are Our Methods State of the Art?</h2>
+<p><strong>Yes — with three valuable SOTA additions from this literature benchmark:</strong></p>
+<ol type="1">
+<li><strong>Full ROC-AUC (General &amp; Imbalanced Linear / MLP):</strong> Our previous winners (<code>brier_sig_bal</code>, <code>smooth_auc</code>, Blondel <code>softrank_l2</code>) sit directly on the state-of-the-art frontier, <strong>joined at #1 by LibAUC's <code>aucm_sig</code> (Yuan et al., ICCV 2021)</strong>, which ties <code>brier_sig_bal</code> on linear models (<code>84.20%</code>) and ranks <strong>#1 overall on real tabular MLPs (<code>89.67%</code>, <code>+3.18 pp</code> on <code>pc1</code>)</strong> at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> cost while cutting late-epoch MLP label-noise memorization in half (<code>-6.10 pp</code> vs. <code>-10.81 pp</code> for <code>logloss</code>).</li>
+<li><strong>Low-FPR Partial AUC Screening (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="normal">FPR</mtext><mo>≤</mo><mn>0.10</mn></mrow><annotation encoding="application/x-tex">\text{FPR} \le 0.10</annotation></semantics></math>):</strong> This is a genuinely distinct, high-value literature setting where full-AUC losses are suboptimal — <strong><code>pauc_top</code> wins #1 on low-FPR pAUC in both Linear (<code>+1.00 pp</code>) and MLP (<code>+0.57 pp</code>)</strong>, while <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math> <strong><code>top_push</code></strong> gives strong low-FPR precision without sacrificing full AUC.</li>
+<li><strong>Heavy Label Noise &amp; Weak Supervision without Early Stopping:</strong> <strong>Blondel <code>softrank_l2</code> (with adaptive <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ε</mi><annotation encoding="application/x-tex">\varepsilon</annotation></semantics></math>)</strong> actually <em>outperforms</em> even TPAMI 2024's <strong><code>rpauc</code></strong> on 100-epoch MLP memorization (<code>89.52% -&gt; 89.33%</code>, only <code>-0.19 pp</code> drop vs. <code>-1.04 pp</code> for <code>rpauc</code> and <code>-10.8 to -12.3 pp</code> for <code>logloss</code>/<code>focal_bal</code>/<code>brier_sig_bal</code>) — <em>without</em> paying <code>rpauc</code>'s clean-data trimming penalty!</li>
+</ol>
+
+</main>
+</body>
+</html>
