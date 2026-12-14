@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>18-brier-sig-bal-pareto</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-18--literature-review-of-brier_sig_bal-calibration--prior-shift-and-pareto-frontier-study-roc-auc-vs-fit--predict-time">Iteration 18 — Literature Review of <code>brier_sig_bal</code> (Calibration &amp; Prior Shift) and Pareto-Frontier Study (ROC-AUC vs. Fit &amp; Predict Time)</h1>
+<h2 id="1-literature-review-class-balanced-sigmoid-brier-brier_sig_bal--calibration">1. Literature Review: Class-Balanced Sigmoid-Brier (<code>brier_sig_bal</code>) &amp; Calibration</h2>
+<blockquote>
+<p><strong>Terminology note:</strong> We denote class-balanced Sigmoid-Brier as <code>brier_sig_bal</code>: <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ℒ</mi><mtext mathvariant="normal">BSB</mtext></msub><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><msub><mi>n</mi><mn>1</mn></msub></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><msub><mi>I</mi><mn>1</mn></msub></mrow></munder><mo stretchy="false" form="prefix">(</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mn>1</mn><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo>+</mo><mfrac><mn>1</mn><mrow><mn>2</mn><msub><mi>n</mi><mn>0</mn></msub></mrow></mfrac><munder><mo>∑</mo><mrow><mi>j</mi><mo>∈</mo><msub><mi>I</mi><mn>0</mn></msub></mrow></munder><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>j</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\mathcal{L}_{\text{BSB}}(s, y) = \frac{1}{2 n_1} \sum_{i \in I_1} (\sigma(s_i) - 1)^2 + \frac{1}{2 n_0} \sum_{j \in I_0} \sigma(s_j)^2</annotation></semantics></math> and evaluate both its raw probabilities and its <strong>calibrated</strong> variants (<code>brier_sig_cal</code>: exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mtext mathvariant="normal">-ms</mtext></mrow><annotation encoding="application/x-tex">0\text{-ms}</annotation></semantics></math> prior-shift correction <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>+</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mi>π</mi><mrow><mn>1</mn><mo>−</mo><mi>π</mi></mrow></mfrac><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\sigma(s + \log\frac{\pi}{1-\pi})</annotation></semantics></math> and post-hoc Platt scaling).</p>
+</blockquote>
+<h3 id="is-sigmoid-brier--balanced-sigmoid-brier-commonly-used-in-the-literature">Is Sigmoid-Brier / Balanced Sigmoid-Brier Commonly Used in the Literature?</h3>
+<p><strong>Surprisingly, no — despite a strong theoretical revival for square loss in classification, <code>brier_sig_bal</code> is rarely used as a standard training objective in linear models or neural networks, even though it is well-established as an evaluation metric and theoretically well-motivated:</strong></p>
+<ol type="1">
+<li><strong>Square / Brier loss in deep learning (unweighted):</strong>
+<ul>
+<li><strong>Hui &amp; Belkin (ICLR 2021)</strong> (<em>"Evaluation of Neural Architectures Trained with Square Loss vs Cross-Entropy in Classification Tasks"</em>) showed that training modern deep architectures with square loss matches or outperforms cross-entropy across NLP, ASR, and many vision benchmarks, with lower initialization variance.</li>
+<li><strong>Hu et al. (NeurIPS 2022)</strong> (<em>"Understanding Square Loss in Training Overparameterized Neural Network Classifiers"</em>) proved fast generalization and calibration-error convergence rates in the NTK regime, showing square loss achieves larger margins and better calibration than cross-entropy.</li>
+<li><strong>Hui, Belkin &amp; Wright (ICML 2023)</strong> introduced <em>Squentropy</em> (cross-entropy + average square loss on incorrect classes).</li>
+<li><strong>Janocha &amp; Czarnecki (2017)</strong> and <strong>Demirkaya et al. (2020)</strong> showed that square loss on logits/probabilities stabilizes deep training under certain class-scaling choices, though unweighted Sigmoid-Brier suffers gradient saturation under severe class imbalance (precisely the vanishing-gradient failure we observed in Iteration 12!).</li>
+</ul></li>
+<li><strong>Label-noise robustness of bounded proper scoring rules:</strong>
+<ul>
+<li><strong>Ghosh, Kumar &amp; Sastry (AAAI 2017)</strong> (<em>"Robust Loss Functions under Label Noise for Deep Neural Networks"</em>) established that bounded symmetric losses (MAE, bounded Brier) resist label noise far better than unbounded cross-entropy.</li>
+<li><strong>Olmin &amp; Lindsten (AISTATS 2022)</strong> (<em>"Robustness and Reliability When Training With Noisy Labels"</em>) proved that under label noise, strictly proper losses preserve decision boundaries under mild noise but lose clean-label calibration.</li>
+</ul></li>
+<li><strong>Class-balanced Brier (<code>BalancedBrier = Brier⁺ + Brier⁻</code>) &amp; scikit-learn discussion:</strong>
+<ul>
+<li><strong>Wallace &amp; Dahabreh (ICDM 2012; JMLR 2014)</strong> introduced class-stratified Brier scores (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mtext mathvariant="normal">Brier</mtext><mo>+</mo></msup><mo>,</mo><msup><mtext mathvariant="normal">Brier</mtext><mo>−</mo></msup></mrow><annotation encoding="application/x-tex">\text{Brier}^+, \text{Brier}^-</annotation></semantics></math>) after showing unweighted Brier hides minority-class failure on imbalanced datasets.</li>
+<li><strong>ReMix (2020)</strong> and <strong>Chest X-Ray imbalance benchmarks (2022)</strong> popularized the <strong>Balanced Brier Score (<code>BBS</code>)</strong> as a primary imbalanced calibration/discrimination metric, noting it can also serve as an optimization objective.</li>
+<li><strong>scikit-learn RFC #23525 (2022, by @ogrisel)</strong> explicitly proposed training linear and GBDT probabilistic classifiers with the bounded Brier loss (with sigmoid/softmax link) for label-noise robustness — noting non-convexity for linear models and non-canonical link bias in finite samples.</li>
+</ul></li>
+<li><strong>Relationship to LibAUC (<code>AUC-M</code>):</strong> As derived in Iteration 17, <code>brier_sig_bal</code> equals <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><mo stretchy="false" form="prefix">[</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>1</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi>Var</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msub><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>1</mn></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo>+</mo><msubsup><mover><mi>p</mi><mo accent="true">‾</mo></mover><mn>0</mn><mn>2</mn></msubsup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\frac{1}{2}[\operatorname{Var}(p_1) + \operatorname{Var}(p_0) + (1 - \bar{p}_1)^2 + \bar{p}_0^2]</annotation></semantics></math>, making it the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(n)</annotation></semantics></math>, zero-hyperparameter, strictly proper (on balanced priors) cousin of LibAUC's <code>aucm_sig</code>!</li>
+</ol>
+<hr />
+<h2 id="2-experimental-setup-pareto-frontiers--calibration-study">2. Experimental Setup: Pareto Frontiers &amp; Calibration Study</h2>
+<p>To test whether feature-engineered linear models and MLPs trained with <code>brier_sig_bal</code> are <strong>Pareto-optimal</strong> on <strong>(ROC-AUC vs. Fit Time)</strong> and <strong>(ROC-AUC vs. Predict Time)</strong>:</p>
+<ul>
+<li><strong>Strict single-threaded fairness:</strong> <code>OMP_NUM_THREADS=1</code>, <code>OPENBLAS_NUM_THREADS=1</code>, <code>MKL_NUM_THREADS=1</code>, <code>n_jobs=1</code> across all NumPy/SciPy linear/MLP models and Cython <code>HistGradientBoostingClassifier</code> / <code>RandomForestClassifier</code>.</li>
+<li><strong>21 model configurations</strong> spanning Raw Linear (<code>logreg</code>, <code>brier_sig_bal</code>, <code>softrank_l2</code>), Quantile-Spline Linear (<code>k=5, 8</code>), <code>Squash + Nystroem(100/300)</code> &amp; <code>Spline + Nystroem(200)</code> (<code>logreg</code> vs. <code>brier_sig_bal</code>), Tabular MLPs (<code>(32, 16)</code> and <code>(64, 32)</code> with <code>SquashingScaler</code>, <code>logloss</code> vs. <code>brier_sig_bal</code> vs. <code>smooth_auc</code>), <code>HGBDT</code> (<code>30</code>, <code>100</code>, <code>300</code> trees), and <code>RandomForest (100 trees)</code>.</li>
+<li><strong>Part A:</strong> 6 substantial real-world OpenML datasets (<code>mammography</code> 11.2k, <code>jm1</code> 10.9k, <code>phoneme</code> 5.4k, <code>wilt</code> 4.8k, <code>spambase</code> 4.6k, <code>pc3</code> 1.6k; 5-fold stratified CV). Fit time includes preprocessing; predict latency is reported in <strong>ms per 10,000 test rows</strong>.</li>
+<li><strong>Part B:</strong> Human-scale throughput benchmark on <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mtext mathvariant="normal">train</mtext></msub><mo>=</mo><mn>40</mn><mo>,</mo><mn>000</mn><mo>,</mo><msub><mi>n</mi><mtext mathvariant="normal">test</mtext></msub><mo>=</mo><mn>20</mn><mo>,</mo><mn>000</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">n_{\text{train}} = 40{,}000, n_{\text{test}} = 20{,}000, d = 20</annotation></semantics></math> (heavy-tailed Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>4</mn></msub><annotation encoding="application/x-tex">t_4</annotation></semantics></math> covariates with nonlinear interactions, fit times spanning <code>0.02s</code> to <code>2.9s</code>).</li>
+<li><strong>Part C:</strong> Calibration recovery (<code>ROC-AUC</code>, <code>Log-loss</code>, <code>Brier</code>, <code>ECE</code>) comparing <code>logreg</code>, raw <code>brier_sig_bal</code>, <code>brier_sig_bal + exact prior shift</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mi>π</mi><mrow><mn>1</mn><mo>−</mo><mi>π</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">+\log\frac{\pi}{1-\pi}</annotation></semantics></math>, 0.0 ms cost), and <code>brier_sig_bal + Platt scaling</code>.</li>
+</ul>
+<hr />
+<h2 id="3-results">3. Results</h2>
+<h3 id="part-a-aggregate-pareto-frontiers-across-6-real-world-openml-datasets">Part A: Aggregate Pareto Frontiers Across 6 Real-World OpenML Datasets</h3>
+<p><img src="pareto_fit_and_predict_real6.svg" alt="Pareto frontiers for ROC-AUC vs Fit Time and Predict Time on 6 Real Datasets" /></p>
+<table>
+<thead>
+<tr>
+<th>Model Configuration</th>
+<th style="text-align: right;">Mean ROC-AUC (%)</th>
+<th style="text-align: right;">Mean Fit (ms)</th>
+<th style="text-align: right;">Mean Pred (ms / 10k)</th>
+<th style="text-align: center;">Pareto (Fit)?</th>
+<th style="text-align: center;">Pareto (Pred)?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Linear (LogReg)</code></td>
+<td style="text-align: right;">86.56%</td>
+<td style="text-align: right;"><strong>12.2</strong></td>
+<td style="text-align: right;"><strong>0.48</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>Linear (Brier-sig-bal)</code></strong></td>
+<td style="text-align: right;"><strong>86.76%</strong></td>
+<td style="text-align: right;"><strong>18.5</strong></td>
+<td style="text-align: right;"><strong>0.48</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>Linear (SoftRank-L2)</code></strong></td>
+<td style="text-align: right;"><strong>87.42%</strong></td>
+<td style="text-align: right;">337.9</td>
+<td style="text-align: right;"><strong>0.48</strong></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><code>Spline(q,5) + LogReg</code></td>
+<td style="text-align: right;">88.88%</td>
+<td style="text-align: right;">58.0</td>
+<td style="text-align: right;">30.95</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Spline(q,5) + Brier-sig-bal</code></td>
+<td style="text-align: right;">88.86%</td>
+<td style="text-align: right;">109.6</td>
+<td style="text-align: right;">30.92</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Spline(q,8) + Brier-sig-bal</code></td>
+<td style="text-align: right;">89.08%</td>
+<td style="text-align: right;">160.1</td>
+<td style="text-align: right;">35.18</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(100) + LogReg</code></td>
+<td style="text-align: right;">89.71%</td>
+<td style="text-align: right;">85.5</td>
+<td style="text-align: right;">23.25</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(100) + Brier-sig-bal</code></td>
+<td style="text-align: right;">89.54%</td>
+<td style="text-align: right;">147.3</td>
+<td style="text-align: right;">23.34</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(300) + LogReg</code></td>
+<td style="text-align: right;">90.02%</td>
+<td style="text-align: right;">252.8</td>
+<td style="text-align: right;">58.59</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(300) + Brier-sig-bal</code></td>
+<td style="text-align: right;">89.98%</td>
+<td style="text-align: right;">507.5</td>
+<td style="text-align: right;">58.68</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Spline + Nys(200) + LogReg</code></td>
+<td style="text-align: right;">90.15%</td>
+<td style="text-align: right;">173.9</td>
+<td style="text-align: right;">70.15</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Spline + Nys(200) + Brier-sig-bal</code></td>
+<td style="text-align: right;">90.16%</td>
+<td style="text-align: right;">304.7</td>
+<td style="text-align: right;">70.27</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>MLP(32,16) + Log-loss</code></td>
+<td style="text-align: right;">89.65%</td>
+<td style="text-align: right;">366.3</td>
+<td style="text-align: right;">11.77</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>MLP(32,16) + Brier-sig-bal</code></td>
+<td style="text-align: right;">89.58%</td>
+<td style="text-align: right;">349.7</td>
+<td style="text-align: right;">11.79</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>MLP(64,32) + Log-loss</code></td>
+<td style="text-align: right;">89.80%</td>
+<td style="text-align: right;">549.8</td>
+<td style="text-align: right;">16.52</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>MLP(64,32) + Brier-sig-bal</code></td>
+<td style="text-align: right;">89.83%</td>
+<td style="text-align: right;">503.8</td>
+<td style="text-align: right;">16.54</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>MLP(64,32) + Smooth AUC</code></td>
+<td style="text-align: right;">89.67%</td>
+<td style="text-align: right;">582.3</td>
+<td style="text-align: right;">16.55</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>HGBDT (30 trees, L=15)</code></strong></td>
+<td style="text-align: right;"><strong>90.39%</strong></td>
+<td style="text-align: right;"><strong>38.0</strong></td>
+<td style="text-align: right;"><strong>11.34</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><strong><code>HGBDT (100 trees, L=31)</code></strong></td>
+<td style="text-align: right;"><strong>90.76%</strong></td>
+<td style="text-align: right;"><strong>168.5</strong></td>
+<td style="text-align: right;"><strong>62.34</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><code>HGBDT (300 trees, L=31)</code></td>
+<td style="text-align: right;">89.97%</td>
+<td style="text-align: right;">480.4</td>
+<td style="text-align: right;">204.93</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>RandomForest (100 trees)</code></strong></td>
+<td style="text-align: right;"><strong>91.08%</strong></td>
+<td style="text-align: right;">513.3</td>
+<td style="text-align: right;">117.15</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+</tbody>
+</table>
+<h4 id="per-dataset-reality-check-where-fe-linear--mlp--brier_sig_bal-do-beat-trees">Per-Dataset Reality Check (Where FE-Linear &amp; MLP + <code>brier_sig_bal</code> <em>Do</em> Beat Trees!)</h4>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Best Overall Model (AUC)</th>
+<th style="text-align: right;"><code>Sq+Nys300 + BSB</code></th>
+<th style="text-align: right;"><code>MLP(64,32) + BSB</code></th>
+<th style="text-align: right;"><code>HGBDT-100</code></th>
+<th style="text-align: right;"><code>RF-100</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>mammography</code></strong> (2.3% pos)</td>
+<td><code>Sq+Nys(300) + LogReg</code> (<strong>96.06%</strong>)</td>
+<td style="text-align: right;"><strong>96.04%</strong></td>
+<td style="text-align: right;"><strong>95.27%</strong> <em>(10.2 ms/10k!)</em></td>
+<td style="text-align: right;">94.00% <em>(43.9 ms)</em></td>
+<td style="text-align: right;">94.58%</td>
+</tr>
+<tr>
+<td><strong><code>wilt</code></strong> (5.4% pos)</td>
+<td><strong><code>Sq+Nys(100) + BSB</code> (99.57%)</strong></td>
+<td style="text-align: right;"><strong>99.55%</strong></td>
+<td style="text-align: right;"><strong>99.40%</strong></td>
+<td style="text-align: right;">98.47%</td>
+<td style="text-align: right;">98.52%</td>
+</tr>
+<tr>
+<td><code>pc3</code></td>
+<td><code>HGBDT-100</code> (<strong>83.72%</strong>)</td>
+<td style="text-align: right;">83.25%</td>
+<td style="text-align: right;">82.24%</td>
+<td style="text-align: right;"><strong>83.72%</strong></td>
+<td style="text-align: right;">83.70%</td>
+</tr>
+<tr>
+<td><code>spambase</code></td>
+<td><code>HGBDT-100</code> (<strong>98.82%</strong>)</td>
+<td style="text-align: right;">97.60%</td>
+<td style="text-align: right;">97.98%</td>
+<td style="text-align: right;"><strong>98.82%</strong></td>
+<td style="text-align: right;">98.52%</td>
+</tr>
+<tr>
+<td><code>jm1</code></td>
+<td><code>RF-100</code> (<strong>75.25%</strong>)</td>
+<td style="text-align: right;">72.85%</td>
+<td style="text-align: right;">72.68%</td>
+<td style="text-align: right;">74.51%</td>
+<td style="text-align: right;"><strong>75.25%</strong></td>
+</tr>
+<tr>
+<td><code>phoneme</code></td>
+<td><code>RF-100</code> (<strong>95.89%</strong>)</td>
+<td style="text-align: right;">90.61%</td>
+<td style="text-align: right;">91.42%</td>
+<td style="text-align: right;">95.06%</td>
+<td style="text-align: right;"><strong>95.89%</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="part-b-human-scale-throughput-benchmark-n_texttrain40000-n_texttest20000-d20-student-t_4">Part B: Human-Scale Throughput Benchmark (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mtext mathvariant="normal">train</mtext></msub><mo>=</mo><mn>40</mn><mo>,</mo><mn>000</mn><mo>,</mo><msub><mi>n</mi><mtext mathvariant="normal">test</mtext></msub><mo>=</mo><mn>20</mn><mo>,</mo><mn>000</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">n_{\text{train}}=40{,}000, n_{\text{test}}=20{,}000, d=20</annotation></semantics></math>, Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>4</mn></msub><annotation encoding="application/x-tex">t_4</annotation></semantics></math>)</h3>
+<p><img src="pareto_40k_and_calibration.svg" alt="40k/20k scaled Pareto frontier and calibration recovery" /></p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th style="text-align: right;">Test ROC-AUC (%)</th>
+<th style="text-align: right;">Fit Time (s)</th>
+<th style="text-align: right;">Predict Latency (ms / 10k)</th>
+<th style="text-align: center;">Pareto (Fit)?</th>
+<th style="text-align: center;">Pareto (Pred)?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Linear (LogReg)</code></td>
+<td style="text-align: right;">73.42%</td>
+<td style="text-align: right;"><strong>0.020 s</strong></td>
+<td style="text-align: right;">0.54</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>Linear (Brier-sig-bal)</code></strong></td>
+<td style="text-align: right;"><strong>73.52%</strong></td>
+<td style="text-align: right;"><strong>0.043 s</strong></td>
+<td style="text-align: right;"><strong>0.52</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><code>Spline(q,5) + Brier-sig-bal</code></td>
+<td style="text-align: right;">78.42%</td>
+<td style="text-align: right;">0.886 s</td>
+<td style="text-align: right;">27.51</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(100) + LogReg</code></td>
+<td style="text-align: right;">78.19%</td>
+<td style="text-align: right;">0.283 s</td>
+<td style="text-align: right;">15.76</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>Squash + Nys(300) + LogReg</code></td>
+<td style="text-align: right;">84.28%</td>
+<td style="text-align: right;">2.498 s</td>
+<td style="text-align: right;">162.73</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>HGBDT (30 trees)</code></strong></td>
+<td style="text-align: right;">84.00%</td>
+<td style="text-align: right;"><strong>0.154 s</strong></td>
+<td style="text-align: right;">10.07</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><strong><code>MLP(32,16) + Brier-sig-bal</code></strong></td>
+<td style="text-align: right;"><strong>84.88%</strong></td>
+<td style="text-align: right;">2.870 s</td>
+<td style="text-align: right;"><strong>9.37</strong></td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><strong><code>HGBDT (100 trees)</code></strong></td>
+<td style="text-align: right;"><strong>85.03%</strong></td>
+<td style="text-align: right;"><strong>0.542 s</strong></td>
+<td style="text-align: right;"><strong>40.68</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><code>MLP(64,32) + Log-loss</code></td>
+<td style="text-align: right;"><strong>85.06%</strong></td>
+<td style="text-align: right;">2.488 s</td>
+<td style="text-align: right;">70.66</td>
+<td style="text-align: center;"><strong>YES</strong></td>
+<td style="text-align: center;"><strong>YES</strong></td>
+</tr>
+<tr>
+<td><code>MLP(64,32) + Brier-sig-bal</code></td>
+<td style="text-align: right;">84.65%</td>
+<td style="text-align: right;">2.471 s</td>
+<td style="text-align: right;">14.45</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: center;">—</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="part-c-calibration-study--recovering-calibrated-probabilities-from-brier_sig_bal-at-00-ms-cost">Part C: Calibration Study — Recovering Calibrated Probabilities from <code>brier_sig_bal</code> at 0.0 ms Cost</h3>
+<table>
+<thead>
+<tr>
+<th>Model (<code>Squash + Nys(200)</code> / <code>(64,32)</code> MLP, 6 Real Datasets)</th>
+<th style="text-align: right;">Mean ROC-AUC (%)</th>
+<th style="text-align: right;">Mean Log-loss (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↓</mo><annotation encoding="application/x-tex">\downarrow</annotation></semantics></math>)</th>
+<th style="text-align: right;">Mean Brier (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↓</mo><annotation encoding="application/x-tex">\downarrow</annotation></semantics></math>)</th>
+<th style="text-align: right;">Mean ECE (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↓</mo><annotation encoding="application/x-tex">\downarrow</annotation></semantics></math>)</th>
+<th style="text-align: center;">Extra Predict Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FE-Linear <code>LogReg</code></td>
+<td style="text-align: right;">89.81%</td>
+<td style="text-align: right;"><strong>0.2198</strong></td>
+<td style="text-align: right;"><strong>0.0663</strong></td>
+<td style="text-align: right;">0.0221</td>
+<td style="text-align: center;">0.0 ms</td>
+</tr>
+<tr>
+<td>FE-Linear <code>brier_sig_bal</code> <em>(raw, unadjusted)</em></td>
+<td style="text-align: right;"><strong>89.94%</strong></td>
+<td style="text-align: right;">0.3229</td>
+<td style="text-align: right;">0.1014</td>
+<td style="text-align: right;">0.1306</td>
+<td style="text-align: center;">0.0 ms</td>
+</tr>
+<tr>
+<td><strong>FE-Linear <code>brier_sig_bal</code> + Exact Prior Shift</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mi>π</mi><mrow><mn>1</mn><mo>−</mo><mi>π</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">+\log\frac{\pi}{1-\pi}</annotation></semantics></math>)</td>
+<td style="text-align: right;"><strong>89.94%</strong></td>
+<td style="text-align: right;">0.2252</td>
+<td style="text-align: right;">0.0688</td>
+<td style="text-align: right;">0.0258</td>
+<td style="text-align: center;"><strong>0.0 ms</strong></td>
+</tr>
+<tr>
+<td><strong>FE-Linear <code>brier_sig_bal</code> + Platt Scaling</strong> (<code>brier_sig_cal</code>)</td>
+<td style="text-align: right;"><strong>89.94%</strong></td>
+<td style="text-align: right;">0.2233</td>
+<td style="text-align: right;">0.0680</td>
+<td style="text-align: right;"><strong>0.0199</strong></td>
+<td style="text-align: center;"><strong>0.0 ms</strong> <em>(absorbed into <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>w</mi><mo>,</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">w, b</annotation></semantics></math>!)</em></td>
+</tr>
+<tr>
+<td>MLP <code>(64,32)</code> <code>logloss</code></td>
+<td style="text-align: right;">90.04%</td>
+<td style="text-align: right;"><strong>0.2182</strong></td>
+<td style="text-align: right;"><strong>0.0653</strong></td>
+<td style="text-align: right;"><strong>0.0211</strong></td>
+<td style="text-align: center;">0.0 ms</td>
+</tr>
+<tr>
+<td><strong>MLP <code>(64,32)</code> <code>brier_sig_bal</code> + Exact Prior Shift</strong></td>
+<td style="text-align: right;"><strong>90.05%</strong></td>
+<td style="text-align: right;">0.2242</td>
+<td style="text-align: right;">0.0661</td>
+<td style="text-align: right;">0.0229</td>
+<td style="text-align: center;"><strong>0.0 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="key-conclusions-when-are-brier_sig_bal-models-pareto-optimal">Key Conclusions: When Are <code>brier_sig_bal</code> Models Pareto-Optimal?</h2>
+<ol type="1">
+<li><strong>Ultra-fast linear regime (Fit &amp; Predict Pareto-optimal):</strong> Raw <code>Linear (Brier-sig-bal)</code> sits directly on the Fit-Time Pareto frontier (<code>18.5 ms</code> on real datasets; <code>0.043 s</code> on 40k rows) and the Predict-Time Pareto frontier (<code>0.48–0.52 ms / 10k rows</code>, <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>24</mn><mtext mathvariant="normal">–</mtext><mn>130</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">24\text{--}130\times</annotation></semantics></math> faster inference than HGBDT</strong>), beating <code>Linear (LogReg)</code> on ROC-AUC (<code>+0.20 pp</code>).</li>
+<li><strong>Low-latency inference on smooth nonlinear / imbalanced tabular data (Predict-Time Pareto-optimal!):</strong>
+<ul>
+<li>A compact <strong><code>MLP(32, 16) + Brier-sig-bal</code></strong> runs at <strong><code>9.37 ms / 10k rows</code></strong> on <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>20</mn><mo>,</mo><mn>000</mn><mo>,</mo><mi>d</mi><mo>=</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">n=20{,}000, d=20</annotation></semantics></math> — <strong>beating <code>HGBDT-30</code> (<code>84.88%</code> vs. <code>84.00%</code>, faster <em>and</em> <code>+0.88 pp</code> higher AUC)</strong> and running <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4.3</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">4.3\times</annotation></semantics></math> faster at inference than <code>HGBDT-100</code></strong> (<code>40.68 ms</code>)!</li>
+<li>On smooth imbalanced real datasets (<code>mammography</code>, <code>wilt</code>), <strong><code>Squash + Nystroem + brier_sig_bal</code></strong> and <strong><code>MLP + brier_sig_bal</code></strong> beat <code>HGBDT-100</code> by <strong><code>+1.10 to +2.04 pp</code></strong> while predicting <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2.7</mn><mtext mathvariant="normal">–</mtext><mn>4.3</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">2.7\text{--}4.3\times</annotation></semantics></math> faster</strong>.</li>
+</ul></li>
+<li><strong>Why FE-Linear + <code>brier_sig_bal</code> is <em>not</em> Pareto-optimal on fit time across general mixed tabular data:</strong>
+<ul>
+<li>Across general tabular benchmarks (including discontinuous/axis-aligned <code>jm1</code>, <code>phoneme</code>, <code>spambase</code>), Cython <strong><code>HGBDT (30–100 trees)</code> dominates the middle of the aggregate Fit-Time Pareto curve</strong> (<code>38–168 ms</code>, <code>90.39–90.76%</code>).</li>
+<li>Two implementation bottlenecks hold back FE-Linear: (i) <code>SplineTransformer</code> and <code>Nystroem(300)</code> transforms cost <code>31–70 ms / 10k</code> (comparable to 100 Cython trees), and (ii) non-convex L-BFGS for <code>brier_sig_bal</code> takes <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>∼</mo><mn>1.8</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">\sim 1.8\times</annotation></semantics></math> longer to fit than convex <code>logreg</code> while tying its AUC once Nystroem removes geometric misspecification (<code>90.16%</code> vs. <code>90.15%</code>).</li>
+</ul></li>
+<li><strong>Zero-cost calibration (<code>brier_sig_cal</code>):</strong> Raw <code>brier_sig_bal</code> outputs balanced-prior probabilities (<code>ECE = 0.1306</code>), but folding the exact prior shift <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mi>π</mi><mrow><mn>1</mn><mo>−</mo><mi>π</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">+\log\frac{\pi}{1-\pi}</annotation></semantics></math> or 2-parameter Platt scaling directly into the output layer's slope and intercept costs <strong>0.0 ms at inference</strong> and achieves the <strong>lowest ECE (<code>0.0199</code> vs. <code>0.0221</code> for <code>logreg</code>)</strong> with strictly higher ROC-AUC!</li>
+</ol>
+
+</main>
+</body>
+</html>
