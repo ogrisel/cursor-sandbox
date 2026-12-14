@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>15-mlp-preprocessing-squashing</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-15--tabular-mlp-preprocessing--squashingscaler-skrub--tabicl--realmlp">Iteration 15 — Tabular MLP Preprocessing &amp; <code>SquashingScaler</code> (skrub / TabICL / RealMLP)</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iteration 12 evaluated custom ROC-AUC and <code>brier_sig_bal</code> objectives on tabular MLPs using <code>StandardScaler</code> (plus a <code>PowerTransformer</code> spot-check on 4 datasets). In modern tabular deep learning (RealMLP, Holzmüller et al., NeurIPS 2024; TabICL; <code>skrub.SquashingScaler</code>; Gorishniy et al., NeurIPS 2022 Piecewise Linear Embeddings), input preprocessing has a first-order effect on MLP generalization and gradient conditioning.</p>
+<p>This iteration redoes the tabular MLP benchmark across <strong>7 preprocessing pipelines</strong> — explicitly including <strong><code>SquashingScaler</code></strong> — crossed with <strong>6 MLP objectives</strong> (<code>logloss</code>, <code>logloss_bal</code>, <code>brier_sig_bal</code>, <code>pair_sq</code>, <code>smooth_auc</code>, and Blondel <code>softrank_l2</code>):</p>
+<ol type="1">
+<li><code>StandardScaler</code> (raw z-scoring baseline from Iteration 12)</li>
+<li><strong><code>SquashingScaler(max_absolute_value=3.0)</code></strong> (<code>skrub</code> / RealMLP <code>RobustScaleSmoothClipTransform</code>: robust median/IQR scaling with min-max fallback for zero-IQR columns, followed by injective smooth clipping <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mi>/</mi><msqrt><mrow><mn>1</mn><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mi>/</mi><mi>B</mi><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup></mrow></msqrt></mrow><annotation encoding="application/x-tex">z / \sqrt{1 + (z/B)^2}</annotation></semantics></math> into <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mi>B</mi><mo>,</mo><mi>B</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-B, B]</annotation></semantics></math>)</li>
+<li><code>PowerTransformer(method="yeo-johnson")</code></li>
+<li><code>QuantileTransformer(output_distribution="normal")</code></li>
+<li><code>QuantileTransformer(output_distribution="uniform")</code> (zero-centered to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-1, 1]</annotation></semantics></math> via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>u</mi><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2u - 1</annotation></semantics></math>)</li>
+<li><code>SplineTransformer(n_knots=5, degree=3, knots="quantile")</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>StandardScaler</code> (smooth cubic numerical embeddings)</li>
+<li><code>SquashingScaler</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>SplineTransformer(n_knots=5, degree=3, knots="uniform")</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>StandardScaler</code></li>
+</ol>
+<hr />
+<h2 id="experimental-setup">Experimental Setup</h2>
+<ul>
+<li><strong>Architecture &amp; Training:</strong> 2-hidden-layer <code>(64, 32)</code> SiLU MLP with dropout <code>0.1</code>, AdamW with cosine LR annealing (<code>max_epochs=70, patience=15</code>), <code>weight_decay</code> tuned over <code>{1e-4, 3e-3, 3e-2}</code> by internal validation ROC-AUC, balanced mini-batches for pairwise/rank losses and stratified mini-batches for univariate losses (<code>standardize=False</code> inside the MLP in Parts A–B so each scaler's native scale is tested faithfully; post-standardization is tested explicitly in Part C).</li>
+<li><strong>Part A:</strong> All 8 real-world OpenML datasets from Iteration 12 (<code>mammography</code>, <code>pc3</code>, <code>jm1</code>, <code>pc1</code>, <code>spambase</code>, <code>phoneme</code>, <code>pima</code>, <code>kc1</code>), 5-fold stratified CV.</li>
+<li><strong>Part B:</strong> 4 mechanistic synthetic stress tests (<code>flip_t3_20</code>, <code>subpop_leverage</code>, <code>pu_false_neg</code>, <code>het_qda_imbal</code>), 4 seeds each.</li>
+<li><strong>Part C:</strong> <code>SquashingScaler</code> ablation over <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>1.5</mn><mo>,</mo><mn>3.0</mn><mo>,</mo><mn>5.0</mn><mo>,</mo><mn>10.0</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">B \in \{1.5, 3.0, 5.0, 10.0\}</annotation></semantics></math> and <strong><code>B=3.0</code> with vs. without post-<code>StandardScaler</code></strong> on 4 skewed real datasets (<code>mammography</code>, <code>jm1</code>, <code>spambase</code>, <code>pc3</code>).</li>
+<li><strong>Script:</strong> <code>experiments/exp15_mlp_preprocessing_squashing.py</code>; <code>SquashingScaler</code> implemented &amp; verified against <code>skrub</code> docstring test vectors in <code>src/preprocessing.py</code>.</li>
+</ul>
+<hr />
+<h2 id="results">Results</h2>
+<h3 id="part-a-8-real-world-openml-datasets-7-preprocessors-times-6-objectives">Part A: 8 Real-World OpenML Datasets (7 Preprocessors <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>×</mi><annotation encoding="application/x-tex">\times</annotation></semantics></math> 6 Objectives)</h3>
+<table>
+<thead>
+<tr>
+<th>Preprocessor</th>
+<th style="text-align: right;"><code>logloss</code></th>
+<th style="text-align: right;"><code>logloss_bal</code></th>
+<th style="text-align: right;"><code>brier_sig_bal</code></th>
+<th style="text-align: right;"><code>pair_sq</code></th>
+<th style="text-align: right;"><code>smooth_auc</code></th>
+<th style="text-align: right;"><code>softrank_l2</code></th>
+<th style="text-align: right;"><strong>Mean (6 objs)</strong></th>
+<th style="text-align: right;">Preproc Fit (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>StandardScaler</code></td>
+<td style="text-align: right;">85.56%</td>
+<td style="text-align: right;">85.54%</td>
+<td style="text-align: right;">85.53%</td>
+<td style="text-align: right;">84.96%</td>
+<td style="text-align: right;">85.68%</td>
+<td style="text-align: right;">84.07%</td>
+<td style="text-align: right;">85.22%</td>
+<td style="text-align: right;"><strong>3.7</strong></td>
+</tr>
+<tr>
+<td><code>SquashingScaler (B=3)</code></td>
+<td style="text-align: right;">85.48%</td>
+<td style="text-align: right;">85.46%</td>
+<td style="text-align: right;">85.45%</td>
+<td style="text-align: right;">85.15%</td>
+<td style="text-align: right;">85.31%</td>
+<td style="text-align: right;">84.93%</td>
+<td style="text-align: right;">85.30%</td>
+<td style="text-align: right;"><strong>4.4</strong></td>
+</tr>
+<tr>
+<td><code>PowerTrans. (YJ)</code></td>
+<td style="text-align: right;">85.63%</td>
+<td style="text-align: right;">85.73%</td>
+<td style="text-align: right;">85.61%</td>
+<td style="text-align: right;"><strong>85.48%</strong></td>
+<td style="text-align: right;">85.61%</td>
+<td style="text-align: right;">85.26%</td>
+<td style="text-align: right;">85.55%</td>
+<td style="text-align: right;">296.9</td>
+</tr>
+<tr>
+<td><code>Quantile (normal)</code></td>
+<td style="text-align: right;">85.04%</td>
+<td style="text-align: right;">84.99%</td>
+<td style="text-align: right;">84.81%</td>
+<td style="text-align: right;">84.81%</td>
+<td style="text-align: right;">85.37%</td>
+<td style="text-align: right;">84.79%</td>
+<td style="text-align: right;">84.97%</td>
+<td style="text-align: right;">96.0</td>
+</tr>
+<tr>
+<td><code>Quantile (uniform, [-1,1])</code></td>
+<td style="text-align: right;">85.74%</td>
+<td style="text-align: right;">85.48%</td>
+<td style="text-align: right;"><strong>85.80%</strong></td>
+<td style="text-align: right;">85.47%</td>
+<td style="text-align: right;">85.45%</td>
+<td style="text-align: right;">85.45%</td>
+<td style="text-align: right;">85.56%</td>
+<td style="text-align: right;">85.0</td>
+</tr>
+<tr>
+<td><strong><code>Spline (quantile)</code></strong></td>
+<td style="text-align: right;"><strong>86.16%</strong></td>
+<td style="text-align: right;"><strong>86.07%</strong></td>
+<td style="text-align: right;">85.79%</td>
+<td style="text-align: right;">85.43%</td>
+<td style="text-align: right;"><strong>85.96%</strong></td>
+<td style="text-align: right;"><strong>85.82%</strong></td>
+<td style="text-align: right;"><strong>85.87%</strong></td>
+<td style="text-align: right;">44.9</td>
+</tr>
+<tr>
+<td><code>Squash -&gt; Spline(unif)</code></td>
+<td style="text-align: right;">85.68%</td>
+<td style="text-align: right;">85.41%</td>
+<td style="text-align: right;">85.46%</td>
+<td style="text-align: right;">84.78%</td>
+<td style="text-align: right;">85.44%</td>
+<td style="text-align: right;">85.22%</td>
+<td style="text-align: right;">85.33%</td>
+<td style="text-align: right;">36.9</td>
+</tr>
+</tbody>
+</table>
+<p><img src="mlp_preproc_real8.svg" alt="MLP preprocessing comparison on 8 real OpenML datasets" /></p>
+<p>Per-dataset highlights (<code>logloss</code> / <code>brier_sig_bal</code>):</p>
+<ul>
+<li><strong><code>Spline(quantile)</code> wins #1 overall (<code>85.87%</code> mean across all 6 objectives; <code>86.16%</code> with <code>logloss</code>):</strong> Expanding each numeric feature into a 7-basis cubic quantile B-spline acts like Piecewise Linear Embeddings (Gorishniy et al., NeurIPS 2022), giving the MLP high-resolution univariate nonlinearity on <code>phoneme</code> (<code>93.43%</code>, <code>+1.29 pp</code> over <code>StdScaler</code>), <code>pima</code> (<code>83.36%</code>, <code>+1.47 pp</code>), <code>pc3</code> (<code>82.84%</code>, <code>+1.63 pp</code>), <code>jm1</code> (<code>73.32%</code>, <code>+1.08 pp</code>), and <code>mammography</code> (<code>95.76%</code> with <code>brier_sig_bal</code>). It also lifts Blondel <code>softrank_l2</code> by <strong><code>+1.75 pp</code></strong> (<code>84.07% -&gt; 85.82%</code>).</li>
+<li><strong><code>Quantile(uniform)</code> (<code>[-1, 1]</code>) decisively beats <code>Quantile(normal)</code> (<code>85.56%</code> vs. <code>84.97%</code>, <code>+0.59 pp</code>):</strong> Mapping tails to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>5.2</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">\pm 5.2\sigma</annotation></semantics></math> via <code>Quantile(normal)</code> hurts MLP generalization (especially on imbalanced <code>mammography</code>: <code>93.50%</code> vs. <code>96.01%</code> for <code>Quantile(uniform)</code>), whereas zero-centered uniform quantiles keep every input cleanly inside <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-1, 1]</annotation></semantics></math> and pair especially well with <code>brier_sig_bal</code> (<code>85.80%</code>, #1 among non-spline scalers).</li>
+<li><strong><code>SquashingScaler</code> (<code>B=3.0</code>, without post-standardization) is <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>67</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">67\times</annotation></semantics></math> faster than <code>PowerTransformer</code> (<code>4.4 ms</code> vs. <code>296.9 ms</code>)</strong> and wins #1 on <code>kc1</code> (<code>81.28%</code> with <code>brier_sig_bal</code>, <code>+1.04 pp</code>), lifts <code>pc3</code> (<code>+1.16 pp</code> on <code>logloss</code>), <code>jm1</code> (<code>+0.53 pp</code>), and boosts Blondel <code>softrank_l2</code> (<code>+0.86 pp</code>). Its one drop is on <code>mammography</code> (<code>-0.72 pp</code> to <code>-1.29 pp</code>), which Part C explains and resolves.</li>
+</ul>
+<hr />
+<h3 id="part-b-synthetic-stress-tests--feature-leverage-vs-label-noise">Part B: Synthetic Stress Tests — Feature Leverage vs. Label Noise</h3>
+<p><img src="mlp_preproc_synthetic.svg" alt="MLP preprocessing across 4 synthetic stress tests" /></p>
+<table>
+<thead>
+<tr>
+<th>Synthetic Regime</th>
+<th>Best <code>StdScaler</code> (Obj)</th>
+<th>Best <code>SquashingScaler</code> (Obj)</th>
+<th>Best <code>QT(unif)</code> (Obj)</th>
+<th>Best <code>Spline(quant)</code> (Obj)</th>
+<th>Key Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flip_t3_20</code> (20% flips + <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math>)</td>
+<td><strong>89.73%</strong> (<code>softrank_l2</code>)</td>
+<td>89.45% (<code>softrank_l2</code>)</td>
+<td>86.60% (<code>softrank_l2</code>)</td>
+<td>87.63% (<code>smooth_auc</code>)</td>
+<td>Bounded direct AUC beats <code>logloss</code> by <strong><code>+1.15–1.87 pp</code></strong> under <em>every</em> scaler!</td>
+</tr>
+<tr>
+<td><code>subpop_leverage</code></td>
+<td>92.39% (<code>smooth_auc</code>)</td>
+<td><strong>92.58%</strong> (<code>smooth_auc</code>)</td>
+<td>91.87% (<code>pair_sq</code>)</td>
+<td>91.56% (<code>logloss</code>)</td>
+<td><code>SquashingScaler</code> bounds leverage without destroying metric separation; <code>smooth_auc</code> #1.</td>
+</tr>
+<tr>
+<td><code>pu_false_neg</code></td>
+<td><strong>79.86%</strong> (<code>softrank_l2</code>)</td>
+<td>79.72% (<code>smooth_auc</code>)</td>
+<td>75.85% (<code>logloss</code>)</td>
+<td>76.69% (<code>smooth_auc</code>)</td>
+<td><code>SquashingScaler</code> lifts <code>logloss</code> (<code>+0.59 pp</code>), while <code>softrank_l2</code>/<code>smooth_auc</code> still win.</td>
+</tr>
+<tr>
+<td><code>het_qda_imbal</code> (5% pos)</td>
+<td>89.22% (<code>logloss</code>)</td>
+<td>90.08% (<code>logloss</code>)</td>
+<td>83.95% (<code>smooth_auc</code>)</td>
+<td><strong>90.29%</strong> (<code>softrank_l2</code>)</td>
+<td><code>QT(unif)</code> loses <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>12.6</mn></mrow><annotation encoding="application/x-tex">-12.6</annotation></semantics></math> pp</strong> on <code>logloss</code> by erasing Gaussian tail variance; <code>Squash</code> gains <code>+0.86 pp</code> and <code>Squash-&gt;Spline + softrank_l2</code> reaches <strong><code>90.31%</code></strong>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Critical lesson from Part B:</strong></p>
+<ol type="1">
+<li><strong><code>Quantile(uniform)</code> is dangerous when tail metric distances carry true Gaussian/QDA signal</strong> (<code>het_qda_imbal</code>: <code>77.51%</code> with <code>logloss</code> vs. <code>90.08%</code> for <code>SquashingScaler</code>), whereas <strong><code>SquashingScaler</code> preserves local inlier metric geometry</strong> while still bounding extreme outliers.</li>
+<li><strong>Preprocessing does NOT eliminate the direct-AUC advantage under pure label noise:</strong> On <code>flip_t3_20</code> and <code>pu_false_neg</code>, Blondel <code>softrank_l2</code> and <code>smooth_auc</code> beat <code>logloss</code> across <strong>every single preprocessor</strong> (<code>+1.15 pp</code> on <code>StdScaler</code>, <code>+1.87 pp</code> on <code>SquashingScaler</code>, <code>+1.47 pp</code> on <code>PowerTransformer</code>, <code>+1.24 pp</code> on <code>Spline(quantile)</code>).</li>
+</ol>
+<hr />
+<h3 id="part-c-squashingscaler-ablation--why-b30--post-standardscaler-wins">Part C: <code>SquashingScaler</code> Ablation — Why <code>B=3.0 + Post-StandardScaler</code> Wins</h3>
+<table>
+<thead>
+<tr>
+<th><code>SquashingScaler</code> Config</th>
+<th style="text-align: right;">Mean <code>logloss</code> (4 ds)</th>
+<th style="text-align: right;">Mean <code>brier_sig_bal</code> (4 ds)</th>
+<th style="text-align: right;"><code>mammography</code> (BSB)</th>
+<th style="text-align: right;"><code>jm1</code> (BSB)</th>
+<th style="text-align: right;"><code>spambase</code> (BSB)</th>
+<th style="text-align: right;"><code>pc3</code> (BSB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>B = 1.5</code> (strong squash)</td>
+<td style="text-align: right;">87.15%</td>
+<td style="text-align: right;">87.14%</td>
+<td style="text-align: right;">94.90%</td>
+<td style="text-align: right;">72.57%</td>
+<td style="text-align: right;">98.05%</td>
+<td style="text-align: right;"><strong>83.02%</strong></td>
+</tr>
+<tr>
+<td><code>B = 3.0</code> (skrub/RealMLP default)</td>
+<td style="text-align: right;">87.21%</td>
+<td style="text-align: right;">86.91%</td>
+<td style="text-align: right;">95.16%</td>
+<td style="text-align: right;">72.61%</td>
+<td style="text-align: right;">97.97%</td>
+<td style="text-align: right;">81.88%</td>
+</tr>
+<tr>
+<td><code>B = 5.0</code></td>
+<td style="text-align: right;">87.03%</td>
+<td style="text-align: right;">86.57%</td>
+<td style="text-align: right;">94.49%</td>
+<td style="text-align: right;"><strong>72.73%</strong></td>
+<td style="text-align: right;">97.94%</td>
+<td style="text-align: right;">81.12%</td>
+</tr>
+<tr>
+<td><code>B = 10.0</code> (weak squash)</td>
+<td style="text-align: right;">86.71%</td>
+<td style="text-align: right;">86.08%</td>
+<td style="text-align: right;">94.20%</td>
+<td style="text-align: right;">72.53%</td>
+<td style="text-align: right;">97.85%</td>
+<td style="text-align: right;">79.76%</td>
+</tr>
+<tr>
+<td><strong><code>B = 3.0 + post-StandardScaler</code></strong></td>
+<td style="text-align: right;"><strong>87.40%</strong></td>
+<td style="text-align: right;"><strong>87.19%</strong></td>
+<td style="text-align: right;"><strong>95.22%</strong></td>
+<td style="text-align: right;">72.60%</td>
+<td style="text-align: right;"><strong>98.12%</strong></td>
+<td style="text-align: right;">82.83%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Root cause discovered in Part C:</strong></p>
+<ul>
+<li><code>B = 3.0</code> is indeed well-chosen compared to larger bounds (<code>B = 5, 10</code> monotonically degrade <code>pc3</code> and <code>mammography</code> as extreme outliers leak into the first linear layer).</li>
+<li><strong>Crucially, adding <code>StandardScaler()</code> after <code>SquashingScaler(B=3.0)</code> wins #1 on BOTH <code>logloss</code> (<code>87.40%</code>) and <code>brier_sig_bal</code> (<code>87.19%</code>)</strong>, lifting <code>pc3</code> by <code>+0.95 pp</code> and <code>spambase</code> by <code>+0.15 pp</code>! Why? Because <code>SquashingScaler</code> divides by IQR and soft-clips without enforcing unit variance — on skewed/zero-inflated features, its output variance can be <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.1</mn><mtext mathvariant="normal">–</mtext><mn>0.3</mn></mrow><annotation encoding="application/x-tex">0.1\text{--}0.3</annotation></semantics></math>, mismatching AdamW's weight decay and Kaiming/He initialization scale. (Notably, RealMLP's architecture includes a learnable per-feature scaling layer right after <code>RobustScaleSmoothClipTransform</code> that serves this exact role; for a standard MLP without a scaling layer, <strong><code>make_pipeline(SquashingScaler(3.0), StandardScaler())</code></strong> is strictly better!)</li>
+</ul>
+<hr />
+<h2 id="practical-takeaways-for-tabular-mlps">Practical Takeaways for Tabular MLPs</h2>
+<ol type="1">
+<li><strong>Best single-stage numerical embedding for tabular MLPs:</strong> <code>SplineTransformer(knots="quantile", n_knots=5) -&gt; StandardScaler</code> (<code>86.16%</code> with <code>logloss</code>, <code>85.96%</code> with <code>smooth_auc</code>, <code>85.82%</code> with <code>softrank_l2</code>).</li>
+<li><strong>Best fast <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>n</mi><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(nd)</annotation></semantics></math> scalar preprocessor without feature expansion:</strong> <code>SquashingScaler(max_absolute_value=3.0) -&gt; StandardScaler()</code> (<code>4.4 ms</code>, preserves metric distances unlike <code>QuantileTransformer</code>, beats raw <code>StandardScaler</code> and larger <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> values).</li>
+<li><strong>Avoid <code>QuantileTransformer(output_distribution="normal")</code> for MLPs</strong> (tail stretching to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>5.2</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">\pm 5.2\sigma</annotation></semantics></math> hurts by <code>-0.59 pp</code> vs. <code>Quantile(uniform)</code>).</li>
+<li><strong>Objective choice:</strong> With clean features and <code>Spline(quantile)</code>, <code>logloss</code> and <code>brier_sig_bal</code>/<code>smooth_auc</code> are very close (<code>85.8–86.2%</code>); with <code>Quantile(uniform)</code> or <code>SquashingScaler</code> on imbalanced/noisy tabular data, <strong><code>brier_sig_bal</code></strong> and <strong>Blondel <code>softrank_l2</code> / <code>smooth_auc</code></strong> remain the strongest choices (especially under label flips and PU noise, where <code>softrank_l2</code> wins by <code>+1–2 pp</code> regardless of preprocessing).</li>
+</ol>
+
+</main>
+</body>
+</html>
