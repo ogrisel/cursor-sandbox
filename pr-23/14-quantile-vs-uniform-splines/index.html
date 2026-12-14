@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>14-quantile-vs-uniform-splines</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-14--quantile-splines-vs-uniform-splines-in-scikit-learn-pipelines">Iteration 14 — Quantile Splines vs. Uniform Splines in scikit-learn Pipelines</h1>
+<h2 id="motivation">Motivation</h2>
+<p>Iteration 11 uncovered a striking failure mode of scikit-learn's default <code>SplineTransformer(knots="uniform")</code> on heavy-tailed tabular features (<code>jm1</code>, kurtosis <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&gt;</mo><mn>1000</mn></mrow><annotation encoding="application/x-tex">&gt;1000</annotation></semantics></math>): because uniform knots span <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mrow><mi>min</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi>max</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[\min(x), \max(x)]</annotation></semantics></math>, a handful of extreme values push 99%+ of the training data into a single leftmost interval, starving the B-spline basis of resolution in the dense bulk.</p>
+<p>This iteration systematically studies:</p>
+<ol type="1">
+<li><strong><code>SplineTransformer(knots="quantile")</code> vs. <code>SplineTransformer(knots="uniform")</code></strong> across 12 real-world OpenML datasets and 3 downstream pipelines:
+<ul>
+<li>Additive <code>LogisticRegression</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>-tuned), measuring both <strong>ROC-AUC</strong> and <strong>Log-loss</strong>.</li>
+<li>Additive <code>brier_sig_bal</code> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math>-tuned).</li>
+<li>Kernel interaction pipeline <code>Preproc -&gt; Nystroem(RBF, gamma-tuned) -&gt; LogisticRegression</code>.</li>
+</ul></li>
+<li><strong>Two-stage marginal-normalization alternatives before uniform splines:</strong>
+<ul>
+<li><code>PowerTransformer(yeo-johnson) -&gt; Spline(uniform)</code></li>
+<li><code>QuantileTransformer(output_distribution="normal") -&gt; Spline(uniform)</code></li>
+<li><code>QuantileTransformer(output_distribution="uniform") -&gt; Spline(uniform)</code></li>
+<li><code>SquashingScaler(max_absolute_value=3.0) -&gt; Spline(uniform)</code> (skrub / RealMLP / TabICL)</li>
+</ul></li>
+<li><strong>Whether <code>knots="quantile"</code> would be a better default for <code>SplineTransformer</code> in scikit-learn</strong>, audited across 6 targeted synthetic stress tests (periodic uniform, Gaussian nonlinear, heavy-tailed log-normal, single <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>60</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">60\sigma</annotation></semantics></math> outlier, 75% zero-inflated, and low-cardinality discrete), plus knot-utilization, duplicate-knot, condition-number, extrapolation, and timing diagnostics.</li>
+</ol>
+<hr />
+<h2 id="experimental-setup">Experimental Setup</h2>
+<ul>
+<li><strong>12 real-world OpenML datasets</strong> (5-fold stratified CV, 3-fold inner CV for <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>α</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><msup><mn>10</mn><mrow><mi>−</mi><mn>4</mn></mrow></msup><mo>,</mo><msup><mn>10</mn><mn>2</mn></msup><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">\alpha \in [10^{-4}, 10^2]</annotation></semantics></math> and kernel <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>γ</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.15</mn><mo>,</mo><mn>0.5</mn><mo>,</mo><mn>2.0</mn><mo stretchy="false" form="postfix">}</mo><mi>/</mi><msub><mi>d</mi><mtext mathvariant="normal">in</mtext></msub></mrow><annotation encoding="application/x-tex">\gamma \in \{0.15, 0.5, 2.0\} / d_{\text{in}}</annotation></semantics></math>): <code>mammography</code>, <code>jm1</code>, <code>spambase</code>, <code>pc1</code>, <code>pc3</code>, <code>kc1</code>, <code>phoneme</code>, <code>pima</code>, <code>blood</code>, <code>ionosphere</code>, <code>wilt</code>, <code>qsar_biodeg</code>.</li>
+<li><strong>Nystroem RBF subset</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mn>150</mn></mrow><annotation encoding="application/x-tex">N = 150</annotation></semantics></math> components): <code>mammography</code>, <code>jm1</code>, <code>spambase</code>, <code>pc3</code>, <code>phoneme</code>, <code>ionosphere</code>.</li>
+<li><strong>Default spline configuration:</strong> <code>n_knots=5, degree=3, include_bias=False, extrapolation="constant"</code>, plus an ablation over <code>n_knots in {5, 8}</code> and <code>extrapolation in {"constant", "linear"}</code> on 4 key datasets.</li>
+<li><strong>Script:</strong> <code>experiments/exp14_quantile_vs_uniform_splines.py</code>; data saved in <code>results.json</code>.</li>
+</ul>
+<hr />
+<h2 id="results">Results</h2>
+<h3 id="part-a-12-real-world-openml-datasets">Part A: 12 Real-World OpenML Datasets</h3>
+<table>
+<thead>
+<tr>
+<th>Preprocessor</th>
+<th style="text-align: right;">LogReg AUC (%)</th>
+<th style="text-align: right;">LogReg Log-loss</th>
+<th style="text-align: right;">Brier-sig-bal AUC (%)</th>
+<th style="text-align: right;">Nystroem (6 ds) AUC (%)</th>
+<th style="text-align: center;">W / T / L vs. Unif (LogReg)</th>
+<th style="text-align: right;">Mean Fit (ms)</th>
+<th style="text-align: right;">Max-Interval Mass (%)</th>
+<th style="text-align: right;">Duplicate Knots (%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Raw (StdScaler)</code></td>
+<td style="text-align: right;">85.20</td>
+<td style="text-align: right;">0.3291</td>
+<td style="text-align: right;">85.62</td>
+<td style="text-align: right;">89.74</td>
+<td style="text-align: center;">3W / 0T / 9L</td>
+<td style="text-align: right;">2.67</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><code>PowerTrans.</code></td>
+<td style="text-align: right;">85.37</td>
+<td style="text-align: right;">0.3172</td>
+<td style="text-align: right;">85.24</td>
+<td style="text-align: right;"><strong>90.18</strong></td>
+<td style="text-align: center;">4W / 1T / 7L</td>
+<td style="text-align: right;">259.63</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><code>Quantile(norm)</code></td>
+<td style="text-align: right;">84.18</td>
+<td style="text-align: right;">0.3254</td>
+<td style="text-align: right;">84.29</td>
+<td style="text-align: right;">89.73</td>
+<td style="text-align: center;">3W / 1T / 8L</td>
+<td style="text-align: right;">68.48</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td><code>Spline(uniform)</code> <em>(default)</em></td>
+<td style="text-align: right;">87.03</td>
+<td style="text-align: right;">0.2928</td>
+<td style="text-align: right;">87.02</td>
+<td style="text-align: right;">89.84</td>
+<td style="text-align: center;">—</td>
+<td style="text-align: right;">10.89</td>
+<td style="text-align: right;">82.6</td>
+<td style="text-align: right;">0.0</td>
+</tr>
+<tr>
+<td><strong><code>Spline(quantile)</code></strong></td>
+<td style="text-align: right;"><strong>87.14</strong></td>
+<td style="text-align: right;"><strong>0.2853</strong></td>
+<td style="text-align: right;"><strong>87.19</strong></td>
+<td style="text-align: right;"><strong>89.96</strong></td>
+<td style="text-align: center;"><strong>7W / 0T / 5L</strong></td>
+<td style="text-align: right;"><strong>8.60</strong></td>
+<td style="text-align: right;">43.5</td>
+<td style="text-align: right;"><strong>17.5</strong></td>
+</tr>
+<tr>
+<td><strong><code>Power -&gt; Spline(unif)</code></strong></td>
+<td style="text-align: right;"><strong>87.22</strong></td>
+<td style="text-align: right;">0.2882</td>
+<td style="text-align: right;">86.99</td>
+<td style="text-align: right;"><strong>90.09</strong></td>
+<td style="text-align: center;">6W / 0T / 6L</td>
+<td style="text-align: right;">265.80</td>
+<td style="text-align: right;">55.8</td>
+<td style="text-align: right;">0.0</td>
+</tr>
+<tr>
+<td><code>QT(norm) -&gt; Spline(unif)</code></td>
+<td style="text-align: right;">87.10</td>
+<td style="text-align: right;">0.2943</td>
+<td style="text-align: right;">86.98</td>
+<td style="text-align: right;">89.68</td>
+<td style="text-align: center;">6W / 1T / 5L</td>
+<td style="text-align: right;">80.89</td>
+<td style="text-align: right;">55.1</td>
+<td style="text-align: right;">0.0</td>
+</tr>
+<tr>
+<td><code>QT(unif) -&gt; Spline(unif)</code></td>
+<td style="text-align: right;">87.06</td>
+<td style="text-align: right;">0.2888</td>
+<td style="text-align: right;">86.80</td>
+<td style="text-align: right;">89.90</td>
+<td style="text-align: center;">6W / 2T / 4L</td>
+<td style="text-align: right;">71.94</td>
+<td style="text-align: right;"><strong>38.3</strong></td>
+<td style="text-align: right;">0.0</td>
+</tr>
+<tr>
+<td><code>Squash -&gt; Spline(unif)</code></td>
+<td style="text-align: right;">87.05</td>
+<td style="text-align: right;">0.2879</td>
+<td style="text-align: right;">86.94</td>
+<td style="text-align: right;">89.68</td>
+<td style="text-align: center;">6W / 1T / 5L</td>
+<td style="text-align: right;">10.33</td>
+<td style="text-align: right;">63.7</td>
+<td style="text-align: right;">0.0</td>
+</tr>
+</tbody>
+</table>
+<p><img src="real12_spline_comparison.svg" alt="Real-world 12-dataset spline comparison" /></p>
+<p>Key observations across the 12 real-world datasets:</p>
+<ol type="1">
+<li><strong><code>Spline(quantile)</code> outperforms <code>Spline(uniform)</code> across every aggregate metric:</strong>
+<ul>
+<li><strong>Additive <code>LogReg</code> ROC-AUC:</strong> <code>+0.11 pp</code> (<code>87.14%</code> vs. <code>87.03%</code>, <code>7W / 5L</code>), with largest gains on heavy-tailed datasets (<code>kc1</code>: <code>+0.98 pp</code>, <code>jm1</code>: <code>+0.61 pp</code>, <code>pc1</code>: <code>+0.32 pp</code>, <code>phoneme</code>: <code>+0.31 pp</code>, <code>spambase</code>: <code>+0.22 pp</code>).</li>
+<li><strong>Additive <code>LogReg</code> Log-loss:</strong> <strong><code>0.2853</code> vs. <code>0.2928</code> (<code>-0.0075</code>)</strong> — the best calibrated log-loss of all 9 preprocessors!</li>
+<li><strong>Additive <code>brier_sig_bal</code> ROC-AUC:</strong> <strong><code>87.19%</code> vs. <code>87.02%</code> (<code>+0.17 pp</code>)</strong>, #1 overall among all additive pipelines.</li>
+<li><strong><code>Preproc + Nystroem RBF</code> (6 datasets):</strong> <code>89.96%</code> vs. <code>89.84%</code> (<code>jm1</code>: <code>73.44%</code> vs. <code>72.81%</code>, <code>spambase</code>: <code>98.01%</code> vs. <code>97.68%</code>, <code>mammography</code>: <code>95.52%</code> vs. <code>95.34%</code>).</li>
+<li><strong>Fit speed:</strong> <code>8.60 ms</code> vs. <code>10.89 ms</code> — vectorized <code>np.nanpercentile</code> is actually slightly <em>faster</em> than scikit-learn's per-feature <code>for</code>-loop min/max computation in <code>_get_base_knot_positions</code>.</li>
+</ul></li>
+<li><strong>Two-stage pipelines (<code>Power -&gt; Spline(unif)</code>, <code>QT(unif) -&gt; Spline(unif)</code>, <code>Squash -&gt; Spline(unif)</code>):</strong>
+<ul>
+<li><strong><code>Power -&gt; Spline(unif)</code></strong> achieves the highest additive <code>LogReg</code> ROC-AUC (<code>87.22%</code>) and highest spline+Nystroem ROC-AUC (<code>90.09%</code>), with zero duplicate knots, at the cost of a <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>30</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">30\times</annotation></semantics></math> slower fit</strong> (<code>265.8 ms</code> vs. <code>8.6 ms</code> due to Yeo-Johnson MLE per feature).</li>
+<li><strong><code>QT(unif) -&gt; Spline(unif)</code></strong> achieves the most balanced knot spacing (<strong><code>38.3%</code></strong> mean max-interval mass vs. <strong><code>82.6%</code></strong> for raw uniform splines, ideal 4-interval uniform = <code>25%</code>), and dominates heavily skewed/nonlinear datasets (<code>spambase</code>: <code>98.38%</code>, <code>phoneme</code>: <code>89.11%</code>, <code>mammography</code>: <code>94.35%</code>, <code>qsar_biodeg</code>: <code>92.79%</code>).</li>
+<li><strong><code>Squash -&gt; Spline(unif)</code></strong> is almost as fast as <code>SplineTransformer</code> alone (<code>10.33 ms</code>), has <code>0.0%</code> duplicate knots, and ties or beats raw <code>Spline(uniform)</code> on Log-loss (<code>0.2879</code>) and heavy-tailed datasets (<code>mammography</code>: <code>94.39%</code>, <code>spambase</code>: <code>98.13%</code>, <code>jm1</code>: <code>72.67%</code>).</li>
+</ul></li>
+</ol>
+<hr />
+<h3 id="part-b-synthetic-default-audit-stress-tests">Part B: Synthetic Default-Audit Stress Tests</h3>
+<table>
+<thead>
+<tr>
+<th>Synthetic Regime</th>
+<th style="text-align: right;"><code>Spline(unif)</code></th>
+<th style="text-align: right;"><code>Spline(quant)</code></th>
+<th style="text-align: right;"><code>Power -&gt; Sp(U)</code></th>
+<th style="text-align: right;"><code>QT(norm) -&gt; Sp(U)</code></th>
+<th style="text-align: right;"><code>QT(unif) -&gt; Sp(U)</code></th>
+<th style="text-align: right;"><code>Squash -&gt; Sp(U)</code></th>
+<th style="text-align: center;"><code>cond(unif)</code> / <code>cond(quant)</code></th>
+<th style="text-align: right;"><code>dup_knots(quant)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Uniform Periodic (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>sin</mi><mo>&#8289;</mo></mrow><mi>/</mi><mi>cos</mi></mrow><annotation encoding="application/x-tex">\sin/\cos</annotation></semantics></math>)</td>
+<td style="text-align: right;">82.80%</td>
+<td style="text-align: right;">82.72%</td>
+<td style="text-align: right;">82.59%</td>
+<td style="text-align: right;"><strong>70.88%</strong></td>
+<td style="text-align: right;">82.64%</td>
+<td style="text-align: right;"><strong>82.92%</strong></td>
+<td style="text-align: center;">76 / 76</td>
+<td style="text-align: right;">0.0%</td>
+</tr>
+<tr>
+<td>Gaussian Nonlinear</td>
+<td style="text-align: right;"><strong>84.38%</strong></td>
+<td style="text-align: right;">84.37%</td>
+<td style="text-align: right;">84.37%</td>
+<td style="text-align: right;">84.12%</td>
+<td style="text-align: right;">84.05%</td>
+<td style="text-align: right;">84.30%</td>
+<td style="text-align: center;">178 / 217</td>
+<td style="text-align: right;">0.0%</td>
+</tr>
+<tr>
+<td>Heavy-Tailed LogNormal</td>
+<td style="text-align: right;">74.61%</td>
+<td style="text-align: right;">83.31%</td>
+<td style="text-align: right;"><strong>83.52%</strong></td>
+<td style="text-align: right;">83.06%</td>
+<td style="text-align: right;">83.49%</td>
+<td style="text-align: right;">81.79%</td>
+<td style="text-align: center;">1,279 / 921</td>
+<td style="text-align: right;">0.0%</td>
+</tr>
+<tr>
+<td>Gaussian + 1 Outlier (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>60</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">60\sigma</annotation></semantics></math>)</td>
+<td style="text-align: right;">82.60%</td>
+<td style="text-align: right;">82.77%</td>
+<td style="text-align: right;">83.24%</td>
+<td style="text-align: right;">82.70%</td>
+<td style="text-align: right;">83.03%</td>
+<td style="text-align: right;"><strong>83.37%</strong></td>
+<td style="text-align: center;">141 / <strong>5,365,732</strong></td>
+<td style="text-align: right;">0.0%</td>
+</tr>
+<tr>
+<td>Zero-Inflated (75% zeros)</td>
+<td style="text-align: right;">65.01%</td>
+<td style="text-align: right;"><strong>63.51%</strong></td>
+<td style="text-align: right;">65.96%</td>
+<td style="text-align: right;">66.83%</td>
+<td style="text-align: right;"><strong>67.06%</strong></td>
+<td style="text-align: right;">65.84%</td>
+<td style="text-align: center;">5,037 / 492</td>
+<td style="text-align: right;"><strong>64.6%</strong></td>
+</tr>
+<tr>
+<td>Low-Card. Discrete + Cont.</td>
+<td style="text-align: right;"><strong>75.95%</strong></td>
+<td style="text-align: right;">75.85%</td>
+<td style="text-align: right;">75.81%</td>
+<td style="text-align: right;">75.69%</td>
+<td style="text-align: right;">75.78%</td>
+<td style="text-align: right;"><strong>75.95%</strong></td>
+<td style="text-align: center;">311 / 306</td>
+<td style="text-align: right;">26.4%</td>
+</tr>
+</tbody>
+</table>
+<p><img src="synth_and_knot_diagnostics.svg" alt="Synthetic default-audit stress tests and knot utilization diagnostics" /></p>
+<p>This stress test reveals <strong>three crucial mathematical mechanisms</strong>:</p>
+<ol type="1">
+<li><strong>Why <code>QT(normal) -&gt; Spline(uniform)</code> fails catastrophically on bounded uniform distributions (<code>-11.92 pp</code> on Uniform Periodic!):</strong> <code>QuantileTransformer(output_distribution="normal")</code> maps the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.001</mn><annotation encoding="application/x-tex">0.001</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.999</mn><annotation encoding="application/x-tex">0.999</annotation></semantics></math> quantiles out to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>5.2</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">\pm 5.2\sigma</annotation></semantics></math>. When <code>SplineTransformer(knots="uniform")</code> then places 5 equally spaced knots between <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>5.2</mn></mrow><annotation encoding="application/x-tex">-5.2</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>5.2</mn></mrow><annotation encoding="application/x-tex">+5.2</annotation></semantics></math>, the knots land at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mi>−</mi><mn>5.2</mn><mo>,</mo><mi>−</mi><mn>2.6</mn><mo>,</mo><mn>0</mn><mo>,</mo><mi>+</mi><mn>2.6</mn><mo>,</mo><mi>+</mi><mn>5.2</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{-5.2, -2.6, 0, +2.6, +5.2\}</annotation></semantics></math> — meaning <strong>99.1% of the data</strong> (between <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>2.6</mn></mrow><annotation encoding="application/x-tex">-2.6</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>2.6</mn></mrow><annotation encoding="application/x-tex">+2.6</annotation></semantics></math>) falls into just the two central intervals, recreating the exact knot-collapse problem that uniform splines have on heavy-tailed data! By contrast, <strong><code>QT(uniform) -&gt; Spline(uniform)</code></strong> maps <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi><mo>↦</mo><mover><mi>F</mi><mo accent="true">̂</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">x \mapsto \hat{F}(x) \in [0, 1]</annotation></semantics></math>, placing uniform knots at exact quantiles in rank coordinates with <strong>unit spacing <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>h</mi><mo>=</mo><mn>1</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">h = 1/(K-1)</annotation></semantics></math></strong> — avoiding both tail stretching <em>and</em> asymmetric raw-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math> interval widths.</li>
+<li><strong>Duplicate-knot collapse of <code>Spline(quantile)</code> on zero-inflated features (<code>-1.50 pp</code> vs. uniform, <code>-3.55 pp</code> vs. <code>QT(unif) -&gt; Spline(unif)</code>):</strong> When 75% of values are exact zeros, <code>np.percentile(x, [0, 25, 50, 75, 100])</code> produces <code>[0, 0, 0, 0, x_max]</code>. Three of the four spline intervals have <strong>zero width</strong> (<code>dup_knots = 64.6%</code>), reducing the cubic spline to a single raw-scale interval on the nonzero tail. Across the 12 real OpenML datasets, <strong><code>17.5%</code> of all quantile-spline intervals are zero-width duplicates</strong> (driven by zero-inflated columns in <code>spambase</code>, <code>pc3</code>, <code>kc1</code>, <code>qsar_biodeg</code>). Meanwhile, <code>QT(unif) -&gt; Spline(unif)</code> smoothly maps the positive tail across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mn>0.75</mn><mo>,</mo><mn>1.0</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[0.75, 1.0]</annotation></semantics></math> with non-degenerate spacing and beats <code>Spline(quantile)</code> by <code>+3.55 pp</code> (<code>67.06%</code> vs. <code>63.51%</code>).</li>
+<li><strong>Boundary-knot conditioning blow-up of <code>Spline(quantile)</code> under a single extreme outlier (<code>cond = 5.37e6</code>):</strong> Even with <code>knots="quantile"</code>, scikit-learn places the outer boundary knots at the <strong>0th and 100th percentiles</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>min</mi><annotation encoding="application/x-tex">\min</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>max</mi><annotation encoding="application/x-tex">\max</annotation></semantics></math>). With a single <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>60</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">60\sigma</annotation></semantics></math> training outlier, the interior knots sit near <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>−</mi><mn>0.67</mn><mo>,</mo><mn>0</mn><mo>,</mo><mi>+</mi><mn>0.67</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-0.67, 0, +0.67]</annotation></semantics></math> while the rightmost knot jumps to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>60</mn></mrow><annotation encoding="application/x-tex">+60</annotation></semantics></math>, creating a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>90</mn><mo>:</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">90:1</annotation></semantics></math> interval-width ratio and a nearly singular boundary B-spline column (<code>cond = 5.37e6</code>, versus <code>141</code> for uniform and well-conditioned bases for <code>Squash -&gt; Spline(unif)</code>).</li>
+</ol>
+<hr />
+<h3 id="part-c-n_knots-5-vs-8-and-extrapolation-constant-vs-linear">Part C: <code>n_knots</code> (5 vs. 8) and <code>extrapolation</code> (<code>constant</code> vs. <code>linear</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th style="text-align: right;"><code>Unif (k=5, const)</code></th>
+<th style="text-align: right;"><code>Unif (k=5, lin)</code></th>
+<th style="text-align: right;"><code>Unif (k=8, const)</code></th>
+<th style="text-align: right;"><code>Quant (k=5, const)</code></th>
+<th style="text-align: right;"><code>Quant (k=5, lin)</code></th>
+<th style="text-align: right;"><code>Quant (k=8, const)</code></th>
+<th style="text-align: right;"><code>QT(U)+Sp (k=5, const)</code></th>
+<th style="text-align: right;"><code>QT(U)+Sp (k=8, const)</code></th>
+<th style="text-align: right;"><code>Squash+Sp (k=8, const)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jm1</code></td>
+<td style="text-align: right;">72.03%</td>
+<td style="text-align: right;">71.99% (`max</td>
+<td style="text-align: right;">Z</td>
+<td style="text-align: right;">=3.0`)</td>
+<td style="text-align: right;">72.39%</td>
+<td style="text-align: right;">72.60%</td>
+<td style="text-align: right;">72.57%</td>
+<td style="text-align: right;">72.68%</td>
+<td style="text-align: right;">72.72%</td>
+</tr>
+<tr>
+<td><code>spambase</code></td>
+<td style="text-align: right;">97.69%</td>
+<td style="text-align: right;">97.60% (`max</td>
+<td style="text-align: right;">Z</td>
+<td style="text-align: right;">=6.9`)</td>
+<td style="text-align: right;">97.60%</td>
+<td style="text-align: right;">97.94%</td>
+<td style="text-align: right;">97.92%</td>
+<td style="text-align: right;">98.38%</td>
+<td style="text-align: right;">98.38%</td>
+</tr>
+<tr>
+<td><code>mammography</code></td>
+<td style="text-align: right;">93.71%</td>
+<td style="text-align: right;">93.32% (`max</td>
+<td style="text-align: right;">Z</td>
+<td style="text-align: right;">=1.6`)</td>
+<td style="text-align: right;">94.17%</td>
+<td style="text-align: right;">94.00%</td>
+<td style="text-align: right;">94.00%</td>
+<td style="text-align: right;"><strong>94.67%</strong></td>
+<td style="text-align: right;">93.80%</td>
+</tr>
+<tr>
+<td><code>phoneme</code></td>
+<td style="text-align: right;">88.00%</td>
+<td style="text-align: right;">88.00%</td>
+<td style="text-align: right;">88.57%</td>
+<td style="text-align: right;">88.31%</td>
+<td style="text-align: right;">88.31%</td>
+<td style="text-align: right;">89.54%</td>
+<td style="text-align: right;">89.11%</td>
+<td style="text-align: right;"><strong>89.55%</strong></td>
+<td style="text-align: right;">88.97%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Increasing <code>n_knots</code> from 5 to 8 <strong>helps <code>Spline(quantile)</code> substantially</strong> (<code>spambase</code>: <code>97.94% -&gt; 98.38%</code>, <code>mammography</code>: <code>94.00% -&gt; 94.67%</code>, <code>phoneme</code>: <code>88.31% -&gt; 89.54%</code>), whereas <code>Spline(uniform)</code> barely moves or even degrades on <code>spambase</code> (<code>97.69% -&gt; 97.60%</code>) because the extra knots still land in empty tail space.</li>
+<li><code>extrapolation="constant"</code> (scikit-learn's default) is <strong>strictly safer</strong> than <code>"linear"</code> on heavy-tailed features (<code>unif</code> linear extrapolation produces <code>max|Z_te| = 6.90</code> on <code>spambase</code> and <code>-0.39 pp</code> on <code>mammography</code>). Both <code>QT(unif) -&gt; Spline(unif)</code> and <code>Squash -&gt; Spline(unif)</code> automatically bound test inputs, keeping <code>max|Z_te| &lt;= 1.13</code> even under linear extrapolation.</li>
+</ul>
+<hr />
+<h2 id="verdict-would-knotsquantile-be-a-better-default-in-scikit-learn">Verdict: Would <code>knots="quantile"</code> Be a Better Default in scikit-learn?</h2>
+<p><strong>Yes — with two targeted caveats that scikit-learn should address if changing the default:</strong></p>
+<ol type="1">
+<li><strong>Strong case for changing the default to <code>knots="quantile"</code>:</strong>
+<ul>
+<li><strong>No meaningful downside on clean data:</strong> On uniform periodic and clean Gaussian nonlinear signals, <code>knots="quantile"</code> matches <code>knots="uniform"</code> within <code>0.01–0.08 pp</code>.</li>
+<li><strong>Substantial upside on real-world and skewed tabular data:</strong> Beats <code>knots="uniform"</code> on 12 OpenML datasets in ROC-AUC (<code>+0.11 pp</code> additive LogReg, <code>+0.17 pp</code> <code>brier_sig_bal</code>, <code>+0.12 pp</code> Nystroem), improves Log-loss (<code>-0.0075</code>), wins by <code>+8.70 pp</code> on heavy-tailed log-normal features, scales far better to <code>n_knots=8</code>, and fits slightly faster (<code>8.6 ms</code> vs. <code>10.9 ms</code>).</li>
+<li>Note that <code>extrapolation="periodic"</code> (cyclical time features like hour-of-day or day-of-year) inherently requires uniform spacing and should keep uniform knots (or explicitly warn/error if paired with <code>knots="quantile"</code>).</li>
+</ul></li>
+<li><strong>Two edge cases to harden in <code>SplineTransformer(knots="quantile")</code>:</strong>
+<ul>
+<li><strong>Duplicate knots on zero-inflated / low-cardinality columns (<code>17.5%</code> of intervals across real datasets, <code>-1.50 pp</code> on 75%-zero data):</strong> Deduplicating interior knots (or computing quantiles over <em>unique</em> values / falling back to uniform knots across the nonzero range when repeated quantiles collapse intervals) would recover the lost resolution without breaking <code>BSpline</code>.</li>
+<li><strong>0th/100th percentile boundary sensitivity (<code>cond &gt; 5e6</code> on a single outlier):</strong> Placing outer knots at <code>min</code>/<code>max</code> leaves the boundary spline interval vulnerable to single outliers. Either soft-clipping inputs first (<code>SquashingScaler -&gt; Spline(uniform)</code>), transforming to rank space (<code>QuantileTransformer(output_distribution="uniform") -&gt; Spline(uniform)</code>), or offering robust outer-quantile bounds (e.g. <code>1%–99%</code> with <code>extrapolation="constant"</code>) eliminates this conditioning spike.</li>
+</ul></li>
+</ol>
+<h3 id="practical-pipeline-recommendations">Practical Pipeline Recommendations</h3>
+<ul>
+<li><strong>Fast, single-transformer default:</strong> <code>SplineTransformer(n_knots=5..8, knots="quantile", extrapolation="constant")</code> (best Log-loss, fast <code>8.6 ms</code>, strong with both <code>LogReg</code> and <code>brier_sig_bal</code>).</li>
+<li><strong>Best overall accuracy with zero knot collapse on skewed/zero-inflated data:</strong>
+<ul>
+<li><code>make_pipeline(QuantileTransformer(output_distribution="uniform"), SplineTransformer(knots="uniform"))</code> (best interval balance, strictly bounded, immune to zero-inflation knot collapse and outliers), or</li>
+<li><code>make_pipeline(PowerTransformer(), SplineTransformer(knots="uniform"))</code> (highest additive LogReg and Nystroem ROC-AUC when <code>~260 ms</code> fit cost is acceptable), or</li>
+<li><code>make_pipeline(SquashingScaler(), SplineTransformer(knots="uniform"))</code> (fast <code>10 ms</code>, preserves inlier metric spacing, #1 under single-outlier spikes and uniform periodic signals).</li>
+</ul></li>
+<li><strong>Avoid:</strong> <code>QuantileTransformer(output_distribution="normal") -&gt; SplineTransformer(knots="uniform")</code>, which stretches tails to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>±</mi><mn>5.2</mn><mi>σ</mi></mrow><annotation encoding="application/x-tex">\pm 5.2\sigma</annotation></semantics></math> and collapses uniform knots on bounded/uniform features (<code>-11.9 pp</code>).</li>
+</ul>
+
+</main>
+</body>
+</html>

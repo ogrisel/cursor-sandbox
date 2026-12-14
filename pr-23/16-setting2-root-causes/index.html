@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>16-setting2-root-causes</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-16--educational-deep-dive-into-setting-2-root-causes-of-direct-roc-auc-gains">Iteration 16 — Educational Deep Dive into Setting 2: Root Causes of Direct ROC-AUC Gains</h1>
+<h2 id="why-this-deep-dive-matters">Why This Deep Dive Matters</h2>
+<p>Across Iterations 01–12, <strong>Setting 2</strong> — heavy-tailed covariates, Positive-Unlabeled (PU) false negatives, and Missing-Not-At-Random (MNAR) tail label noise — emerged as the regime where bounded direct ROC-AUC objectives (<code>softrank_l2</code>, <code>smooth_auc</code>) and bounded class-balanced Brier (<code>brier_sig_bal</code>) most reliably beat unweighted and class-weighted log-loss (<code>logreg</code>, <code>logreg_bal</code>) <strong>even after full <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mn>2</mn></msub><annotation encoding="application/x-tex">\ell_2</annotation></semantics></math> tuning</strong> (and, for pure label noise, even after rich nonlinear preprocessing!).</p>
+<p>This iteration provides a self-contained, pedagogical presentation of the <strong>three distinct mathematical root causes</strong> behind Setting 2, backed by controlled diagnostic sweeps that measure not only test ROC-AUC, but also <strong>hyperplane alignment <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>cos</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>w</mi><mo accent="true">̂</mo></mover><mo>,</mo><msup><mi>w</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\cos(\hat{w}, w^*)</annotation></semantics></math></strong> and <strong>top-1% tail gradient torque share</strong>.</p>
+<hr />
+<h2 id="unifying-intuition-gradient-torque-vs-score-difference-invariance">Unifying Intuition: Gradient Torque vs. Score-Difference Invariance</h2>
+<p>For any linear model <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mi>i</mi></msub><mo>=</mo><msup><mi>w</mi><mi>⊤</mi></msup><msub><mi>x</mi><mi>i</mi></msub><mo>+</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">s_i = w^\top x_i + b</annotation></semantics></math>, the gradient of an empirical risk <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ℒ</mi><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathcal{L}(s, y)</annotation></semantics></math> with respect to <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>w</mi><annotation encoding="application/x-tex">w</annotation></semantics></math> is a sum of per-sample <strong>gradient torques</strong>:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>∇</mi><mi>w</mi></msub><mi>ℒ</mi><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><munder><munder><mrow><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">score sensitivity</mtext></munder><mo>⋅</mo><munder><munder><msub><mi>x</mi><mi>i</mi></msub><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">covariate lever arm</mtext></munder></mrow><annotation encoding="application/x-tex">\nabla_w \mathcal{L} = \sum_{i=1}^n \underbrace{g_i(s, y)}_{\text{score sensitivity}} \cdot \underbrace{x_i}_{\text{covariate lever arm}}</annotation></semantics></math></p>
+<p>Three properties of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mi>y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">g_i(s, y)</annotation></semantics></math> completely determine whether a loss survives Setting 2:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Convex Univariate (<code>logreg</code>, <code>logreg_bal</code>)</th>
+<th>Convex Pairwise (<code>pair_sq</code>, <code>pair_sqhinge</code>)</th>
+<th>Bounded Univariate (<code>brier_sig_bal</code>)</th>
+<th>Bounded Direct AUC (<code>smooth_auc</code>, Blondel <code>softrank_l2</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Tail gradient <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|g_i|</annotation></semantics></math> as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo><mo>→</mo><mi>∞</mi></mrow><annotation encoding="application/x-tex">|s_i| \to \infty</annotation></semantics></math></strong></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(1)</annotation></semantics></math> on misclassified points</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mo stretchy="false" form="prefix">|</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(|s_i|)</annotation></semantics></math> (unbounded!)</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>e</mi><mrow><mi>−</mi><mo stretchy="false" form="prefix">|</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">O(e^{-|s_i|}) \to 0</annotation></semantics></math></td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>e</mi><mrow><mi>−</mi><mo stretchy="false" form="prefix">|</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><msub><mi>s</mi><mi>j</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow></msup><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">O(e^{-|s_i - s_j|}) \to 0</annotation></semantics></math> / <strong>exact <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></strong> (PAV singletons)</td>
+</tr>
+<tr>
+<td><strong>Fixed absolute threshold <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>?</strong></td>
+<td>Yes (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\sigma(0)=0.5</annotation></semantics></math>)</td>
+<td>No (shift-invariant)</td>
+<td>Yes (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\sigma(0)=0.5</annotation></semantics></math>)</td>
+<td><strong>No</strong> (purely pairwise / rank-based)</td>
+</tr>
+<tr>
+<td><strong>Invariant to monotone link distortion <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo>=</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>η</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\tilde{\eta} = g(\eta)</annotation></semantics></math>?</strong></td>
+<td><strong>No</strong> (requires <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>logit</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{logit}(\tilde{\eta})</annotation></semantics></math> linear)</td>
+<td>Partially (mean/var shift)</td>
+<td>Partially (bounded)</td>
+<td><strong>Yes</strong> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>AUC</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mover><mi>Y</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{AUC}(s, \tilde{Y})</annotation></semantics></math> affine in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>AUC</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo>,</mo><mi>Y</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{AUC}(s, Y)</annotation></semantics></math>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="root-cause-2a-extreme-kurtosis--heavy-tailed-covariates">Root Cause 2A: Extreme Kurtosis &amp; Heavy-Tailed Covariates</h2>
+<h3 id="mechanism">Mechanism</h3>
+<ol type="1">
+<li><strong>Diverging gradient torque in convex losses:</strong> On a heavy-tailed feature distribution (Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mi>ν</mi></msub><annotation encoding="application/x-tex">t_\nu</annotation></semantics></math> with <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ν</mi><mo>≤</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">\nu \le 3</annotation></semantics></math>, or skewed log-normal / Pareto software metrics like <code>jm1</code> with 90th-percentile excess kurtosis <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>&gt;</mo><mn>1000</mn></mrow><annotation encoding="application/x-tex">&gt;1000</annotation></semantics></math>), the top 1% of samples have covariate norms <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">∥</mo></mrow><annotation encoding="application/x-tex">\|x_i\|</annotation></semantics></math> that are <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mtext mathvariant="normal">–</mtext><mn>100</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">10\text{--}100\times</annotation></semantics></math> larger than typical bulk samples.
+<ul>
+<li>For <strong><code>pair_sq</code></strong>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo><mo>∝</mo><mo stretchy="false" form="prefix">|</mo><msub><mi>s</mi><mi>i</mi></msub><mo>−</mo><mover><mi>s</mi><mo accent="true">‾</mo></mover><mo stretchy="false" form="prefix">|</mo><mo>∝</mo><mo stretchy="false" form="postfix">∥</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">∥</mo></mrow><annotation encoding="application/x-tex">|g_i| \propto |s_i - \bar{s}| \propto \|x_i\|</annotation></semantics></math>, so tail torque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><msub><mi>g</mi><mi>i</mi></msub><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">∥</mo></mrow><annotation encoding="application/x-tex">\|g_i x_i\|</annotation></semantics></math> scales as <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><msub><mi>x</mi><mi>i</mi></msub><msup><mo stretchy="false" form="postfix">∥</mo><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">\|x_i\|^2</annotation></semantics></math></strong> — a single extreme point can dominate hundreds of bulk points.</li>
+<li>For <strong><code>logreg</code></strong>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mo stretchy="false" form="prefix">|</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mi>y</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|g_i| = |\sigma(s_i) - y_i|</annotation></semantics></math> stays near <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.0</mn><annotation encoding="application/x-tex">1.0</annotation></semantics></math> whenever a heavy-tailed sample is mislabeled or follows a sub-linear true log-odds (e.g., true risk grows as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">\log x</annotation></semantics></math> while the raw linear score grows as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>). Thus tail torque grows <strong>linearly in <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="postfix">∥</mo><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">∥</mo></mrow><annotation encoding="application/x-tex">\|x_i\|</annotation></semantics></math></strong>.</li>
+</ul></li>
+<li><strong>Why Blondel <code>softrank_l2</code> beats even <code>brier_sig_bal</code> on extreme right-skewed kurtosis (<code>jm1</code>):</strong>
+<ul>
+<li><code>brier_sig_bal</code> attenuates tail gradients via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>s</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\sigma(s_i)(1-\sigma(s_i))</annotation></semantics></math>, cutting tail torque dramatically — <strong>but</strong> it still anchors all scores to a single global intercept <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\sigma(0) = 0.5</annotation></semantics></math>). On severely skewed features, forcing an affine score <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>w</mi><mi>⊤</mi></msup><mi>x</mi><mo>+</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">w^\top x + b</annotation></semantics></math> to push bulk negatives below <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> while keeping skewed positives calibrated near <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> leaves residual tail leverage on extreme points (<code>1.8%</code> on <code>jm1</code>) and compresses the dense bulk.</li>
+<li><strong>Blondel <code>softrank_l2</code></strong> solves isotonic Pool-Adjacent-Violators (PAV) projection on <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mi>/</mi><mi>ε</mi></mrow><annotation encoding="application/x-tex">s / \varepsilon</annotation></semantics></math>. Any extreme tail point separated by more than <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ε</mi><annotation encoding="application/x-tex">\varepsilon</annotation></semantics></math> from its neighbors becomes a <strong>singleton PAV block</strong>, whose gradient is <strong>identically zero (<code>0.0%</code> on <code>jm1</code>)</strong> — dedicating 100% of optimization capacity to ordering the dense overlapping bulk.</li>
+</ul></li>
+</ol>
+<h3 id="experimental-evidence">Experimental Evidence</h3>
+<p><img src="root_cause_2a_kurtosis.svg" alt="Root Cause 2A: Extreme Kurtosis and Top-1% Tail Gradient Torque" /></p>
+<table>
+<thead>
+<tr>
+<th>Regime</th>
+<th style="text-align: right;">Excess Kurtosis (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>p</mi><mn>90</mn></msub><annotation encoding="application/x-tex">p_{90}</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>logreg</code> AUC (Top-1% Torque)</th>
+<th style="text-align: center;"><code>pair_sq</code> AUC (Top-1% Torque)</th>
+<th style="text-align: center;"><code>brier_sig_bal</code> AUC (Top-1% Torque)</th>
+<th style="text-align: center;"><code>softrank_l2</code> AUC (Top-1% Torque)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ν</mi><mo>=</mo><mi>∞</mi></mrow><annotation encoding="application/x-tex">\nu = \infty</annotation></semantics></math>, Gaussian)</td>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: center;">81.84% (1.5%)</td>
+<td style="text-align: center;">81.87% (1.5%)</td>
+<td style="text-align: center;">81.90% (1.3%)</td>
+<td style="text-align: center;"><strong>81.91%</strong> (1.3%)</td>
+</tr>
+<tr>
+<td>Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ν</mi><mo>=</mo><mn>2.2</mn></mrow><annotation encoding="application/x-tex">\nu = 2.2</annotation></semantics></math>, +15% flips)</td>
+<td style="text-align: right;">387.5</td>
+<td style="text-align: center;">71.16% (4.2%)</td>
+<td style="text-align: center;">70.95% (4.9%)</td>
+<td style="text-align: center;"><strong>71.52%</strong> (3.2%)</td>
+<td style="text-align: center;">71.37% (<strong>2.7%</strong>)</td>
+</tr>
+<tr>
+<td>Skewed LogNormal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>0.2</mn></mrow><annotation encoding="application/x-tex">\sigma = 0.2</annotation></semantics></math>)</td>
+<td style="text-align: right;">0.9</td>
+<td style="text-align: center;">81.82% (1.7%)</td>
+<td style="text-align: center;">81.83% (1.7%)</td>
+<td style="text-align: center;">81.84% (1.4%)</td>
+<td style="text-align: center;"><strong>81.84%</strong> (1.2%)</td>
+</tr>
+<tr>
+<td>Skewed LogNormal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>1.4</mn></mrow><annotation encoding="application/x-tex">\sigma = 1.4</annotation></semantics></math>)</td>
+<td style="text-align: right;">332.0</td>
+<td style="text-align: center;">76.97% (4.9%)</td>
+<td style="text-align: center;">76.19% (6.2%)</td>
+<td style="text-align: center;">77.90% (4.0%)</td>
+<td style="text-align: center;"><strong>77.91%</strong> (<strong>3.3%</strong>)</td>
+</tr>
+<tr>
+<td>Skewed LogNormal (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo>=</mo><mn>1.8</mn></mrow><annotation encoding="application/x-tex">\sigma = 1.8</annotation></semantics></math>)</td>
+<td style="text-align: right;">624.9</td>
+<td style="text-align: center;">75.16% (6.8%)</td>
+<td style="text-align: center;">73.92% (8.9%)</td>
+<td style="text-align: center;">76.84% (5.3%)</td>
+<td style="text-align: center;"><strong>77.05%</strong> (<strong>5.3%</strong>)</td>
+</tr>
+<tr>
+<td><strong>Real-World <code>jm1</code> (OpenML 1053)</strong></td>
+<td style="text-align: right;"><strong>1,004+</strong></td>
+<td style="text-align: center;">75.16% (10.0%)</td>
+<td style="text-align: center;">74.43% (<strong>13.6%</strong>)</td>
+<td style="text-align: center;">75.75% (1.8%)</td>
+<td style="text-align: center;"><strong>75.83%</strong> (<strong>0.0%</strong>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Takeaway on <code>jm1</code>:</strong> Across the 5 methods on real <code>jm1</code>, top-1% tail gradient torque share ranks in the <strong>exact inverse monotonic order</strong> of test ROC-AUC: <code>pair_sq</code> (<code>13.6%</code> torque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>74.43%</code>), <code>logreg</code> (<code>10.0%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>75.16%</code>), <code>logreg_bal</code> (<code>6.5%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>75.37%</code>), <code>brier_sig_bal</code> (<code>1.8%</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>75.75%</code>), and <strong><code>softrank_l2</code> (<code>0.0%</code> torque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> <code>75.83%</code>)</strong>.</p>
+<hr />
+<h2 id="root-cause-2b-positive-unlabeled-pu-one-sided-false-negatives">Root Cause 2B: Positive-Unlabeled (PU) One-Sided False Negatives</h2>
+<h3 id="mechanism-the-concave-log-odds-ceiling-vs-monotonicity-invariance">Mechanism: The Concave Log-Odds Ceiling vs. Monotonicity Invariance</h3>
+<p>Suppose the clean labels follow a <strong>perfectly well-specified linear logistic model</strong>:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>Y</mi><mo>=</mo><mn>1</mn><mo>∣</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>w</mi><mrow><mi>*</mi><mi>⊤</mi></mrow></msup><mi>x</mi><mo>+</mo><msup><mi>b</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\eta(x) = P(Y = 1 \mid x) = \sigma(w^{*\top} x + b^*)</annotation></semantics></math></p>
+<p>In Positive-Unlabeled (PU) learning under the Selected Completely At Random (SCAR) assumption (Elkan &amp; Noto, 2008), only a fraction <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>∈</mo><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c \in (0, 1)</annotation></semantics></math> of true positives are labeled (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">S = 1</annotation></semantics></math>), while the remaining <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(1 - c)</annotation></semantics></math> positives remain unlabeled and are treated as negatives (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">S = 0</annotation></semantics></math>). The observed conditional probability is scaled by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math>:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>P</mi><mo stretchy="false" form="prefix">(</mo><mi>S</mi><mo>=</mo><mn>1</mn><mo>∣</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>c</mi><mo>⋅</mo><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mi>c</mi><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mi>−</mi><mo stretchy="false" form="prefix">(</mo><msup><mi>w</mi><mrow><mi>*</mi><mi>⊤</mi></mrow></msup><mi>x</mi><mo>+</mo><msup><mi>b</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">\tilde{\eta}(x) = P(S = 1 \mid x) = c \cdot \eta(x) = \frac{c}{1 + e^{-(w^{*\top} x + b^*)}}</annotation></semantics></math></p>
+<p>Now compute the <strong>true log-odds of the observed PU label <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>S</mi><annotation encoding="application/x-tex">S</annotation></semantics></math></strong>:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>logit</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mrow><mi>c</mi><mspace width="0.167em"></mspace><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><mn>1</mn><mo>−</mo><mi>c</mi><mspace width="0.167em"></mspace><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mo>=</mo><munder><munder><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mi>c</mi><mo>+</mo><msup><mi>w</mi><mrow><mi>*</mi><mi>⊤</mi></mrow></msup><mi>x</mi><mo>+</mo><msup><mi>b</mi><mo>*</mo></msup></mrow><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">linear</mtext></munder><mo>−</mo><munder><munder><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mspace width="-0.167em"></mspace><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">(</mo><mn>1</mn><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo><msup><mi>e</mi><mrow><msup><mi>w</mi><mrow><mi>*</mi><mi>⊤</mi></mrow></msup><mi>x</mi><mo>+</mo><msup><mi>b</mi><mo>*</mo></msup></mrow></msup><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">)</mo></mrow><mo accent="true">⏟</mo></munder><mtext mathvariant="normal">strongly CONCAVE ceiling!</mtext></munder></mrow><annotation encoding="application/x-tex">\operatorname{logit}(\tilde{\eta}(x)) = \log\frac{c\,\eta(x)}{1 - c\,\eta(x)} = \underbrace{\log c + w^{*\top} x + b^*}_{\text{linear}} - \underbrace{\log\!\bigl(1 + (1 - c) e^{w^{*\top} x + b^*}\bigr)}_{\text{strongly CONCAVE ceiling!}}</annotation></semantics></math></p>
+<p>As <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>=</mo><msup><mi>w</mi><mrow><mi>*</mi><mi>⊤</mi></mrow></msup><mi>x</mi><mo>+</mo><msup><mi>b</mi><mo>*</mo></msup><mo>→</mo><mi>+</mi><mi>∞</mi></mrow><annotation encoding="application/x-tex">z = w^{*\top} x + b^* \to +\infty</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>logit</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\operatorname{logit}(\tilde{\eta}(x))</annotation></semantics></math> hits a <strong>hard horizontal asymptote at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mspace width="-0.167em"></mspace><mfrac><mi>c</mi><mrow><mn>1</mn><mo>−</mo><mi>c</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">\log\!\frac{c}{1-c}</annotation></semantics></math></strong> (e.g., at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">c = 0.5</annotation></semantics></math>, the observed log-odds can <em>never</em> exceed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>; at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>=</mo><mn>0.2</mn></mrow><annotation encoding="application/x-tex">c = 0.2</annotation></semantics></math>, it can never exceed <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>1.39</mn></mrow><annotation encoding="application/x-tex">-1.39</annotation></semantics></math>!).</p>
+<ul>
+<li><strong>Why <code>logreg</code> breaks:</strong> A linear logistic model can only represent an <em>unbounded linear</em> log-odds <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>w</mi><mi>⊤</mi></msup><mi>x</mi><mo>+</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">w^\top x + b</annotation></semantics></math>. Minimizing KL divergence against a concave ceiling forces <code>logreg</code> to severely flatten its slope in the high-score region — because every hidden positive (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>S</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">S=0</annotation></semantics></math>) at large <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math> incurs a large, unbounded cross-entropy penalty <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><msup><mi>e</mi><mi>z</mi></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\log(1 + e^z)</annotation></semantics></math>.
+<ul>
+<li>By <strong>Brillinger's Theorem (1982)</strong>, when <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math> is strictly elliptical (Gaussian), the population minimizer of any link-misspecified convex loss still points along <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>w</mi><mo>*</mo></msup><annotation encoding="application/x-tex">w^*</annotation></semantics></math> (up to finite-sample variance).</li>
+<li>As soon as <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math> is <strong>non-elliptical / skewed</strong> (the norm in real tabular data), Brillinger's symmetry breaks and the concave ceiling <strong>systematically rotates <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>w</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">logreg</mtext></msub><annotation encoding="application/x-tex">\hat{w}_{\text{logreg}}</annotation></semantics></math> away from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>w</mi><mo>*</mo></msup><annotation encoding="application/x-tex">w^*</annotation></semantics></math></strong>!</li>
+</ul></li>
+<li><strong>Why direct ROC-AUC is mathematically immune:</strong> Because <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>c</mi><mo>⋅</mo><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\tilde{\eta}(x) = c \cdot \eta(x)</annotation></semantics></math> is a <strong>strictly increasing</strong> function of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>η</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\eta(x)</annotation></semantics></math>, the population PU ROC-AUC satisfies the exact affine identity (Sakai et al., 2018; Xie et al., TPAMI 2024): <math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mrow><mi>AUC</mi><mo>&#8289;</mo></mrow><mtext mathvariant="normal">PU</mtext></msub><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><msubsup><mi>π</mi><mtext mathvariant="normal">unlab</mtext><mo>+</mo></msubsup><mo stretchy="false" form="postfix">)</mo><mo>⋅</mo><msub><mrow><mi>AUC</mi><mo>&#8289;</mo></mrow><mtext mathvariant="normal">clean</mtext></msub><mo stretchy="false" form="prefix">(</mo><mi>s</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mfrac><msubsup><mi>π</mi><mtext mathvariant="normal">unlab</mtext><mo>+</mo></msubsup><mn>2</mn></mfrac></mrow><annotation encoding="application/x-tex">\operatorname{AUC}_{\text{PU}}(s) = (1 - \pi_{\text{unlab}}^+) \cdot \operatorname{AUC}_{\text{clean}}(s) + \frac{\pi_{\text{unlab}}^+}{2}</annotation></semantics></math> Every ranking score <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(x)</annotation></semantics></math> that maximizes empirical PU ROC-AUC <strong>identically maximizes clean ROC-AUC</strong>, without ever needing to model the nonlinear ceiling <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mi>c</mi><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>c</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\log(c / (1 - c))</annotation></semantics></math>. Bounded losses (<code>smooth_auc</code>, <code>softrank_l2</code>, <code>brier_sig_bal</code>) further suppress the variance from hidden positives sitting deep inside the high-score region.</li>
+</ul>
+<h3 id="experimental-evidence-1">Experimental Evidence</h3>
+<p><img src="root_cause_2b_pu_false_neg.svg" alt="Root Cause 2B: PU Concave Log-Odds Ceiling and Brillinger Breakdown" /></p>
+<table>
+<thead>
+<tr>
+<th>Covariate Geometry</th>
+<th style="text-align: center;">Propensity <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>c</mi><annotation encoding="application/x-tex">c</annotation></semantics></math></th>
+<th style="text-align: center;"><code>logreg</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>brier_sig_bal</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>smooth_auc</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>softrank_l2</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;">Best Bounded Gain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elliptical Gaussian</td>
+<td style="text-align: center;">1.00 (clean)</td>
+<td style="text-align: center;"><strong>86.45%</strong> (0.997)</td>
+<td style="text-align: center;">86.44% (0.996)</td>
+<td style="text-align: center;">86.45% (0.996)</td>
+<td style="text-align: center;">86.45% (0.996)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.00</mn></mrow><annotation encoding="application/x-tex">+0.00</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td>Elliptical Gaussian</td>
+<td style="text-align: center;">0.50</td>
+<td style="text-align: center;">85.62% (0.986)</td>
+<td style="text-align: center;"><strong>85.76%</strong> (0.989)</td>
+<td style="text-align: center;">85.74% (0.989)</td>
+<td style="text-align: center;">85.72% (0.989)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.14</mn></mrow><annotation encoding="application/x-tex">+0.14</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td>Elliptical Gaussian</td>
+<td style="text-align: center;">0.20</td>
+<td style="text-align: center;">84.02% (0.949)</td>
+<td style="text-align: center;"><strong>84.55%</strong> (0.962)</td>
+<td style="text-align: center;">84.46% (0.959)</td>
+<td style="text-align: center;">84.50% (0.959)</td>
+<td style="text-align: center;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.53</mn></mrow><annotation encoding="application/x-tex">+0.53</annotation></semantics></math> pp</strong></td>
+</tr>
+<tr>
+<td>Skewed Non-Elliptical</td>
+<td style="text-align: center;">1.00 (clean)</td>
+<td style="text-align: center;"><strong>88.04%</strong> (0.996)</td>
+<td style="text-align: center;">87.98% (0.995)</td>
+<td style="text-align: center;">87.99% (0.995)</td>
+<td style="text-align: center;">87.99% (0.995)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.05</mn></mrow><annotation encoding="application/x-tex">-0.05</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td>Skewed Non-Elliptical</td>
+<td style="text-align: center;">0.35</td>
+<td style="text-align: center;">87.07% (0.964)</td>
+<td style="text-align: center;">87.41% (0.974)</td>
+<td style="text-align: center;">87.43% (0.975)</td>
+<td style="text-align: center;"><strong>87.44%</strong> (<strong>0.977</strong>)</td>
+<td style="text-align: center;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.37</mn></mrow><annotation encoding="application/x-tex">+0.37</annotation></semantics></math> pp</strong></td>
+</tr>
+<tr>
+<td>Skewed Non-Elliptical</td>
+<td style="text-align: center;">0.20</td>
+<td style="text-align: center;">86.24% (0.943)</td>
+<td style="text-align: center;"><strong>86.55%</strong> (<strong>0.954</strong>)</td>
+<td style="text-align: center;">86.35% (0.949)</td>
+<td style="text-align: center;">86.31% (0.949)</td>
+<td style="text-align: center;"><strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.31</mn></mrow><annotation encoding="application/x-tex">+0.31</annotation></semantics></math> pp</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="root-cause-2c-mnar-upper-tail-label-noise-intervention--audit-confounding">Root Cause 2C: MNAR Upper-Tail Label Noise (Intervention &amp; Audit Confounding)</h2>
+<h3 id="mechanism-selective-tail-torque-vs-asymptotic-gradient-cutoff">Mechanism: Selective Tail Torque vs. Asymptotic Gradient Cutoff</h3>
+<p>In operational risk scoring (fraud prevention, clinical triage, predictive maintenance), label corruption is rarely uniform across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>X</mi><annotation encoding="application/x-tex">X</annotation></semantics></math>. Instead, it is <strong>Missing/Mislabeled Not At Random (MNAR)</strong> — most commonly <strong>intervention/confounding bias</strong>: the highest-risk cases (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>&gt;</mo><msub><mi>q</mi><mn>85</mn></msub></mrow><annotation encoding="application/x-tex">z &gt; q_{85}</annotation></semantics></math>) trigger human intervention or treatment, preventing the adverse outcome and flipping <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi><mo>=</mo><mn>1</mn><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">Y=1 \to 0</annotation></semantics></math> with probability <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><annotation encoding="application/x-tex">\rho_{\text{tail}}</annotation></semantics></math> exclusively in the upper score tail.</p>
+<p>Look at what happens to a single corrupted upper-tail negative (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mtext mathvariant="normal">obs</mtext></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">y_{\text{obs}} = 0</annotation></semantics></math>) sitting at model score <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>=</mo><mi>+</mi><mn>4</mn></mrow><annotation encoding="application/x-tex">z = +4</annotation></semantics></math> with large covariate norm along <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><msup><mi>w</mi><mo>*</mo></msup></mrow><annotation encoding="application/x-tex">+w^*</annotation></semantics></math>:</p>
+<ul>
+<li><strong>Log-loss (<code>logreg</code>):</strong> Incurs cross-entropy loss <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mi>+</mi><mn>4</mn></mrow></msup><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mn>4.02</mn></mrow><annotation encoding="application/x-tex">\log(1 + e^{+4}) \approx 4.02</annotation></semantics></math> and exerts a <strong>saturated full-strength backward gradient</strong> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>+</mi><mn>4</mn><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0.982</mn></mrow><annotation encoding="application/x-tex">|g(z)| = \sigma(+4) = 0.982</annotation></semantics></math> multiplied by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><msub><mi>x</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">+x_i</annotation></semantics></math>. As <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><annotation encoding="application/x-tex">\rho_{\text{tail}}</annotation></semantics></math> grows from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>→</mo><mn>0.60</mn></mrow><annotation encoding="application/x-tex">0 \to 0.60</annotation></semantics></math>, these backward-pulling tail gradients physically <strong>rotate <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mover><mi>w</mi><mo accent="true">̂</mo></mover><mtext mathvariant="normal">logreg</mtext></msub><annotation encoding="application/x-tex">\hat{w}_{\text{logreg}}</annotation></semantics></math> away from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>w</mi><mo>*</mo></msup><annotation encoding="application/x-tex">w^*</annotation></semantics></math></strong> (cosine drops from <code>0.995</code> to <code>0.962</code>, a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>15.8</mn><mo>∘</mo></msup><annotation encoding="application/x-tex">15.8^\circ</annotation></semantics></math> rotation!).</li>
+<li><strong>Bounded univariate (<code>brier_sig_bal</code>):</strong> Because <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mn>2</mn><msub><mi>w</mi><mn>0</mn></msub><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">|g(z)| = 2 w_0 \sigma(z)^2 (1 - \sigma(z))</annotation></semantics></math> decays exponentially for large <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>, it resists the corrupted tail much better (<code>cos = 0.987</code>). However, because <code>brier_sig_bal</code> still tries to calibrate probabilities to the observed non-monotone dip <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mn>0.4</mn></mrow><annotation encoding="application/x-tex">\tilde{\eta}(z) \approx 0.4</annotation></semantics></math> in the upper tail, moderate-tail points (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>∈</mo><mo stretchy="false" form="prefix">[</mo><mn>1</mn><mo>,</mo><mn>2.5</mn><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">z \in [1, 2.5]</annotation></semantics></math>) still pull <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>w</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat{w}</annotation></semantics></math> slightly off-axis.</li>
+<li><strong>Bounded Direct ROC-AUC (<code>smooth_auc</code>, Blondel <code>softrank_l2</code>):</strong> A corrupted negative deep in the upper tail only forms inverted pairs with the small subset of positives <em>even higher</em> than it (and forms zero-gradient singleton blocks in <code>softrank_l2</code>). Meanwhile, the bulk ordering across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>85</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">85\%</annotation></semantics></math> of the distribution remains untouched — keeping <strong><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>cos</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>w</mi><mo accent="true">̂</mo></mover><mo>,</mo><msup><mi>w</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mn>0.993</mn></mrow><annotation encoding="application/x-tex">\cos(\hat{w}, w^*) = 0.993</annotation></semantics></math> even when 60% of upper-tail positives are flipped to negatives!</strong></li>
+</ul>
+<h3 id="experimental-evidence-2">Experimental Evidence</h3>
+<p><img src="root_cause_2c_mnar_tail.svg" alt="Root Cause 2C: MNAR Tail Label Noise Gradient Profile and Hyperplane Alignment" /></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Upper-Tail Flip Rate <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><annotation encoding="application/x-tex">\rho_{\text{tail}}</annotation></semantics></math></th>
+<th style="text-align: center;"><code>logreg</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>logreg_bal</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>brier_sig_bal</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>smooth_auc</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;"><code>softrank_l2</code> AUC (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>cos</mi><annotation encoding="application/x-tex">\cos</annotation></semantics></math>)</th>
+<th style="text-align: center;">Direct AUC Gain vs. <code>logreg</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">0.00 (clean)</td>
+<td style="text-align: center;"><strong>84.82%</strong> (0.995)</td>
+<td style="text-align: center;">84.78% (0.994)</td>
+<td style="text-align: center;">84.81% (0.995)</td>
+<td style="text-align: center;">84.79% (0.994)</td>
+<td style="text-align: center;">84.80% (0.994)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>−</mi><mn>0.02</mn></mrow><annotation encoding="application/x-tex">-0.02</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.15</td>
+<td style="text-align: center;">84.09% (0.990)</td>
+<td style="text-align: center;">84.01% (0.989)</td>
+<td style="text-align: center;">84.23% (0.994)</td>
+<td style="text-align: center;"><strong>84.26%</strong> (<strong>0.995</strong>)</td>
+<td style="text-align: center;">84.24% (0.994)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.17</mn></mrow><annotation encoding="application/x-tex">+0.17</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.30</td>
+<td style="text-align: center;">83.96% (0.986)</td>
+<td style="text-align: center;">83.85% (0.984)</td>
+<td style="text-align: center;">84.23% (0.994)</td>
+<td style="text-align: center;"><strong>84.26%</strong> (<strong>0.994</strong>)</td>
+<td style="text-align: center;">84.23% (0.993)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.30</mn></mrow><annotation encoding="application/x-tex">+0.30</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.45</td>
+<td style="text-align: center;">83.71% (0.978)</td>
+<td style="text-align: center;">83.52% (0.974)</td>
+<td style="text-align: center;">84.16% (0.992)</td>
+<td style="text-align: center;"><strong>84.24%</strong> (<strong>0.994</strong>)</td>
+<td style="text-align: center;">84.20% (0.993)</td>
+<td style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>0.53</mn></mrow><annotation encoding="application/x-tex">+0.53</annotation></semantics></math> pp</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.60</td>
+<td style="text-align: center;">83.20% (0.962)</td>
+<td style="text-align: center;">82.93% (0.955)</td>
+<td style="text-align: center;">83.99% (0.987)</td>
+<td style="text-align: center;"><strong>84.22%</strong> (<strong>0.993</strong>)</td>
+<td style="text-align: center;">84.21% (<strong>0.993</strong>)</td>
+<td style="text-align: center;"><strong><code>+1.02 pp</code></strong> (<code>+0.23 pp</code> vs. BSB)</td>
+</tr>
+</tbody>
+</table>
+<p><em>(Notice also a subtle lesson: <code>logreg_bal</code> actually performs <strong>worse</strong> than unweighted <code>logreg</code> under MNAR tail flips — <code>82.93%</code> vs. <code>83.20%</code> — because up-weighting the smaller positive class while still using an unbounded log-loss amplifies sensitivity to the corrupted tail!)</em></p>
+<hr />
+<h2 id="summary-diagnostic-cheat-sheet-for-setting-2">Summary Diagnostic Cheat Sheet for Setting 2</h2>
+<table>
+<thead>
+<tr>
+<th>Observed Pathology</th>
+<th>Primary Mathematical Mechanism</th>
+<th>Can Preprocessing Fix It?</th>
+<th>Best Loss Without Preprocessing</th>
+<th>Best Loss With Preprocessing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Extreme kurtosis / heavy tails</strong> (<code>jm1</code>, Student-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mn>3</mn></msub><annotation encoding="application/x-tex">t_3</annotation></semantics></math>)</td>
+<td>Unbounded tail gradient torque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>g</mi><mi>i</mi></msub><msub><mi>x</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|g_i x_i|</annotation></semantics></math>; single-threshold compression</td>
+<td><strong>Yes</strong> (<code>QuantileTransformer</code>, <code>PowerTransformer</code>, <code>SquashingScaler</code>)</td>
+<td>Blondel <code>softrank_l2</code> (<code>0.0%</code> tail torque) or <code>brier_sig_bal</code></td>
+<td><code>logreg</code> / <code>brier_sig_bal</code> (tie after marginal transform)</td>
+</tr>
+<tr>
+<td><strong>PU false negatives</strong> (SCAR <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>c</mi><mo>&lt;</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">c &lt; 1</annotation></semantics></math>)</td>
+<td>Concave log-odds ceiling <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mrow><mi>log</mi><mo>&#8289;</mo></mrow><mfrac><mi>c</mi><mrow><mn>1</mn><mo>−</mo><mi>c</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">\le \log\frac{c}{1-c}</annotation></semantics></math> + non-elliptical Brillinger breakdown</td>
+<td><strong>No</strong> (label shift persists in any feature space!)</td>
+<td><code>brier_sig_bal</code> / <code>smooth_auc</code> / <code>softrank_l2</code></td>
+<td><code>brier_sig_bal</code> / <code>smooth_auc</code> / <code>softrank_l2</code> (still win!)</td>
+</tr>
+<tr>
+<td><strong>MNAR upper-tail label noise</strong></td>
+<td>Full-strength backward torque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>≈</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">\sigma(z)\approx 1</annotation></semantics></math> on corrupted high-risk tail</td>
+<td><strong>No</strong> (non-monotone label corruption in feature space!)</td>
+<td><code>smooth_auc</code> / <code>softrank_l2</code> (<code>cos=0.993</code> at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ρ</mi><mo>=</mo><mn>0.60</mn></mrow><annotation encoding="application/x-tex">\rho=0.60</annotation></semantics></math>)</td>
+<td><code>smooth_auc</code> / <code>softrank_l2</code> (still win!)</td>
+</tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
