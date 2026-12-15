@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>19-mnar-tail-noise-tutorial</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<header>
+<nav>
+<a href="../index.html">Journal</a>
+
+</nav>
+</header>
+<main>
+<h1 id="iteration-19--interactive-tutorial-root-cause-2c-mnar-upper-tail-label-noise">Iteration 19 — Interactive Tutorial: Root Cause 2C (MNAR Upper-Tail Label Noise)</h1>
+<p>This iteration provides a self-contained, executable Python tutorial illustrating <strong>Root Cause 2C: MNAR Upper-Tail Label Noise (Intervention &amp; Audit Confounding)</strong> from <a href="../16-setting2-root-causes/index.html">Iteration 16</a>.</p>
+<h2 id="rendered-tutorial--executable-notebook">Rendered Tutorial &amp; Executable Notebook</h2>
+<ul>
+<li><strong>Rendered HTML Tutorial (open directly in browser):</strong> <a href="mnar_upper_tail_tutorial.html">mnar_upper_tail_tutorial.html</a></li>
+<li><strong>Executable Jupyter Notebook:</strong> <a href="mnar_upper_tail_tutorial.ipynb">mnar_upper_tail_tutorial.ipynb</a></li>
+<li><strong>Generator script:</strong> <code>linear_roc_auc/experiments/build_exp19_mnar_tutorial.py</code></li>
+</ul>
+<h2 id="what-the-tutorial-covers">What the Tutorial Covers</h2>
+<p>The notebook uses only standard scientific Python (<code>numpy</code>, <code>scipy</code>, <code>matplotlib</code>, <code>scikit-learn</code>) and walks step by step through:</p>
+<ol type="1">
+<li><strong>The Intervention Paradox (MNAR Upper-Tail DGP):</strong> When an operational policy intervenes on the highest-risk cases (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>z</mi><mo>&gt;</mo><msub><mi>q</mi><mn>85</mn></msub></mrow><annotation encoding="application/x-tex">z &gt; q_{85}</annotation></semantics></math>), it prevents adverse outcomes and flips <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Y</mi><mo>=</mo><mn>1</mn><mo>→</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">Y = 1 \to 0</annotation></semantics></math> with probability <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><annotation encoding="application/x-tex">\rho_{\text{tail}}</annotation></semantics></math> exclusively in the upper tail, producing a non-monotone dip in observed positive probability <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mover><mi>η</mi><mo accent="true">̃</mo></mover><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\tilde{\eta}(z)</annotation></semantics></math>.</li>
+<li><strong>Gradient Torque Mechanism:</strong> Plots <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|g(z)|</annotation></semantics></math> on a corrupted upper-tail negative (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>y</mi><mtext mathvariant="normal">obs</mtext></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">y_{\text{obs}} = 0</annotation></semantics></math>), contrasting log-loss's saturated full-strength backward pull (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><mi>g</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">|</mo><mo>=</mo><mi>σ</mi><mo stretchy="false" form="prefix">(</mo><mi>z</mi><mo stretchy="false" form="postfix">)</mo><mo>→</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">|g(z)| = \sigma(z) \to 1</annotation></semantics></math>) against exponential cutoff in <code>brier_sig_bal</code>, pairwise damping in <code>smooth_auc</code>, and exact zero-gradient PAV singleton blocks in Blondel's <code>softrank_l2</code>.</li>
+<li><strong>2D Geometric Visualization:</strong> Fits all five linear objectives (<code>logreg</code>, <code>logreg_bal</code>, <code>brier_sig_bal</code>, <code>smooth_auc</code>, <code>softrank_l2</code>) on a 2D dataset at <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><mo>=</mo><mn>0.60</mn></mrow><annotation encoding="application/x-tex">\rho_{\text{tail}} = 0.60</annotation></semantics></math> and plots the physical rotation of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mover><mi>w</mi><mo accent="true">̂</mo></mover><annotation encoding="application/x-tex">\hat{w}</annotation></semantics></math> away from <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>w</mi><mo>*</mo></msup><annotation encoding="application/x-tex">w^*</annotation></semantics></math>.</li>
+<li><strong>Multi-Seed Quantitative Sweep (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>=</mo><mn>10</mn></mrow><annotation encoding="application/x-tex">d = 10</annotation></semantics></math>, 5 seeds) &amp; Nonlinear Overfitting Trap:</strong> Evaluates clean test ROC-AUC and hyperplane alignment <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi>cos</mi><mo>&#8289;</mo></mrow><mo stretchy="false" form="prefix">(</mo><mover><mi>w</mi><mo accent="true">̂</mo></mover><mo>,</mo><msup><mi>w</mi><mo>*</mo></msup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\cos(\hat{w}, w^*)</annotation></semantics></math> across <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>0.0</mn><mo>,</mo><mn>0.15</mn><mo>,</mo><mn>0.30</mn><mo>,</mo><mn>0.45</mn><mo>,</mo><mn>0.60</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\rho_{\text{tail}} \in \{0.0, 0.15, 0.30, 0.45, 0.60\}</annotation></semantics></math>, including <code>HistGradientBoostingClassifier</code>:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><annotation encoding="application/x-tex">\rho_{\text{tail}}</annotation></semantics></math></th>
+<th style="text-align: center;"><code>logreg</code></th>
+<th style="text-align: center;"><code>logreg_bal</code></th>
+<th style="text-align: center;"><code>brier_sig_bal</code></th>
+<th style="text-align: center;"><code>smooth_auc</code></th>
+<th style="text-align: center;"><code>softrank_l2</code></th>
+<th style="text-align: center;"><code>hgbdt</code> (nonlinear)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">0.00</td>
+<td style="text-align: center;"><strong>86.44%</strong></td>
+<td style="text-align: center;">86.42%</td>
+<td style="text-align: center;">86.40%</td>
+<td style="text-align: center;">86.41%</td>
+<td style="text-align: center;">86.40%</td>
+<td style="text-align: center;">83.41%</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.15</td>
+<td style="text-align: center;">86.26%</td>
+<td style="text-align: center;">86.32%</td>
+<td style="text-align: center;">86.32%</td>
+<td style="text-align: center;"><strong>86.34%</strong></td>
+<td style="text-align: center;">86.32%</td>
+<td style="text-align: center;">82.05%</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.30</td>
+<td style="text-align: center;">86.11%</td>
+<td style="text-align: center;">86.22%</td>
+<td style="text-align: center;">86.26%</td>
+<td style="text-align: center;"><strong>86.28%</strong></td>
+<td style="text-align: center;">86.26%</td>
+<td style="text-align: center;">80.99%</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.45</td>
+<td style="text-align: center;">85.86%</td>
+<td style="text-align: center;">86.09%</td>
+<td style="text-align: center;">86.20%</td>
+<td style="text-align: center;">86.22%</td>
+<td style="text-align: center;"><strong>86.27%</strong></td>
+<td style="text-align: center;">79.43%</td>
+</tr>
+<tr>
+<td style="text-align: center;">0.60</td>
+<td style="text-align: center;">85.31%</td>
+<td style="text-align: center;">85.73%</td>
+<td style="text-align: center;">85.94%</td>
+<td style="text-align: center;">85.99%</td>
+<td style="text-align: center;"><strong>86.11%</strong></td>
+<td style="text-align: center;">77.13%</td>
+</tr>
+</tbody>
+</table>
+<p>At <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ρ</mi><mtext mathvariant="normal">tail</mtext></msub><mo>=</mo><mn>0.60</mn></mrow><annotation encoding="application/x-tex">\rho_{\text{tail}} = 0.60</annotation></semantics></math>, Blondel <code>softrank_l2</code> drops only <code>-0.29 pp</code> (<code>86.11%</code>, <code>+0.80 pp</code> over <code>logreg</code>), while <code>HistGradientBoostingClassifier</code> faithfully memorizes the non-monotone upper-tail dip and drops <code>-6.28 pp</code> (<code>77.13%</code>).</p>
+
+</main>
+</body>
+</html>
